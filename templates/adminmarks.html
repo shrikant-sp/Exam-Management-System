@@ -5,7 +5,7 @@
 <h1>Class Test Marks</h1>
 
 <div class="table-wrap">
-<table>
+<table class="responsive-table">
 
     <thead>
         <tr>
@@ -21,16 +21,16 @@
 
         <tr>
 
-            <td>{{ s.name }}</td>
+            <td data-label="Student">{{ s.name }}</td>
 
-            <td>{{ s.erp }}</td>
+            <td data-label="ERP No.">{{ s.erp }}</td>
 
-            <td>
+            <td class="actions" data-label="Action">
                 <a
                     class="button small"
                     href="{{ url_for('addmarks', student_id=s.id) }}"
                 >
-                    +
+                    + Add
                 </a>
                 <a class="button secondary small" href="{{ url_for('view_student_marks', student_id=s.id) }}">Marks</a>
             </td>
@@ -40,7 +40,7 @@
         {% else %}
 
         <tr>
-            <td colspan="3">
+            <td colspan="3" class="empty-row">
                 Add students in Student Info first.
             </td>
         </tr>

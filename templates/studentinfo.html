@@ -68,7 +68,7 @@
 
 <div class="table-wrap">
 
-    <table>
+    <table class="responsive-table">
 
         <thead>
 
@@ -86,13 +86,13 @@
 
             <tr>
 
-                <td>
+                <td data-label="Student">
                     <b>{{ u.name }}</b>
                     <br>
                     {{ u.erp }}
                 </td>
 
-                <td>
+                <td data-label="Submitted Data">
 
                     {% for key, value in u.data|fromjson|dictsort %}
 
@@ -105,7 +105,7 @@
 
                 </td>
 
-                <td class="actions">
+                <td class="actions" data-label="Actions">
 
                     <form
                         method="post"
@@ -159,7 +159,6 @@
 
 <div class="section-heading">
 
-```
 <h2>Registered Students</h2>
 
 <form method="get" class="search">
@@ -186,7 +185,7 @@
 <div class="table-wrap">
 
 
-<table>
+<table class="responsive-table">
 
     <thead>
 
@@ -207,29 +206,29 @@
 
         <tr>
 
-            <td>
+            <td data-label="Name">
                 {{ s.name }}
             </td>
 
-            <td>
+            <td data-label="ERP">
                 {{ s.erp }}
             </td>
 
-            <td>
+            <td data-label="Course">
                 {{ s.course }}
             </td>
 
-            <td>
+            <td data-label="Year">
                 {{ s.current_year }}
             </td>
 
-            <td>
+            <td data-label="Contact">
                 {{ s.mobile }}
                 <br>
                 <small>{{ s.email }}</small>
             </td>
 
-            <td class="actions">
+            <td class="actions" data-label="Actions">
 
                 <a
                     href="{{ url_for(
@@ -269,7 +268,7 @@
 
         <tr>
 
-            <td colspan="6">
+            <td colspan="6" class="empty-row">
                 No matching students found.
             </td>
 

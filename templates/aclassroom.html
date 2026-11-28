@@ -5,7 +5,7 @@
 <h1>Classroom Setup</h1>
 
 <p class="muted">
-    Save each floor separately. The rooms will be used when allocating exam seats.
+    Save each floor separately, or customize the seating layout for each classroom (maximum {{ max_seats }} students per classroom).
 </p>
 
 <form method="post">
@@ -34,13 +34,14 @@
     </div>
 
     <div>
-        <label for="capacity">Seats per Classroom</label>
+        <label for="capacity">Seats per Classroom (Max {{ max_seats }})</label>
         <input
             type="number"
             id="capacity"
             name="capacity"
             min="1"
-            value="30"
+            max="{{ max_seats }}"
+            value="{{ max_seats }}"
             required
         >
     </div>
@@ -54,13 +55,14 @@
 </form>
 
 <div class="table-wrap">
-<table>
+<table class="responsive-table">
 
     <thead>
         <tr>
             <th>Floor</th>
             <th>Classroom</th>
             <th>Capacity</th>
+            <th>4 Lines</th>
             <th>Action</th>
         </tr>
     </thead>
@@ -70,10 +72,12 @@
         {% for r in rooms %}
 
         <tr>
-            <td>{{ r.floor_no }}</td>
-            <td>{{ r.room_no }}</td>
-            <td>{{ r.capacity }}</td>
-            <td>
+            <td data-label="Floor">{{ r.floor_no }}</td>
+            <td data-label="Classroom">{{ r.room_no }}</td>
+            <td data-label="Capacity">{{ r.lines|sum }} / {{ max_seats }}</td>
+            <td data-label="4 Lines">{{ r.lines|join(' · ') }}</td>
+            <td class="actions" data-label="Action">
+                <a class="button small" href="{{ url_for('classroom_layout', classroom_id=r.id) }}">Design Layout</a>
                 <form method="post" action="{{ url_for('delete_classroom', classroom_id=r.id) }}" onsubmit="return confirm('Delete classroom {{ r.room_no }}?')">
                     <button class="danger small" type="submit">Delete</button>
                 </form>
@@ -83,7 +87,7 @@
         {% else %}
 
         <tr>
-            <td colspan="4">
+            <td colspan="5" class="empty-row">
                 No classrooms configured.
             </td>
         </tr>

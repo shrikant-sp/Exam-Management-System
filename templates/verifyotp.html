@@ -4,9 +4,6 @@
 {% block cardclass %}auth-card otp-card{% endblock %}
 
 {% block content %}
-<style>
-.otp-card{text-align:center}.otp-card .auth-logo{display:block;width:135px;height:135px;object-fit:contain;margin:0 auto 24px}.otp-card .auth-form input{text-align:center;letter-spacing:9px;font-size:24px}
-</style>
 <img class="auth-logo" src="{{ url_for('static', filename='sandip-foundation-logo.png') }}" alt="Sandip Foundation logo">
 <h1 class="auth-title">Verify your email</h1>
 <p class="muted">We sent a six-digit verification code to <b>{{ email }}</b>.</p>

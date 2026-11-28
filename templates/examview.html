@@ -13,7 +13,7 @@
 <div class="table-wrap">
 
 
-<table>
+<table class="responsive-table">
 
     <thead>
         <tr>
@@ -28,15 +28,15 @@
         {% for erp, room, bench in seats %}
 
         <tr>
-            <td>{{ erp }}</td>
-            <td>{{ room }}</td>
-            <td>{{ bench }}</td>
+            <td data-label="Enrollment No.">{{ erp }}</td>
+            <td data-label="Classroom">{{ room }}</td>
+            <td data-label="Bench No.">{{ bench }}</td>
         </tr>
 
         {% else %}
 
         <tr>
-            <td colspan="3">
+            <td colspan="3" class="empty-row">
                 No seats have been allocated yet.
             </td>
         </tr>
@@ -50,16 +50,56 @@
 
 </div>
 
-<button
-type="button"
-onclick="window.print()"
+<div class="form-actions">
+    <button type="button" onclick="window.print()">Print / Save PDF</button>
+    <a class="button secondary" href="{{ url_for('allocation') }}">Back to Allocations</a>
+</div>
 
->
+{% if room_layouts %}
+<section class="classroom-layout-section">
+    <h2>Classroom Layout</h2>
+    <p class="muted">Visual bench arrangement per assigned classroom.</p>
 
-
-Print / Save PDF
-
-
-</button>
+    <div class="classroom-rooms">
+        {% for room, room_seats in room_layouts.items() %}
+        {% set cfg = room_configs.get(room, {'capacity': 30, 'lines': [8, 8, 7, 7]}) %}
+        {% set ns = namespace(bench=0) %}
+        <div class="classroom-box">
+            <div class="classroom-box-head">
+                <h3>Classroom {{ room }}</h3>
+                <span class="tag">{{ room_seats|length }} / {{ cfg.capacity }} Students · 4 Lines ({{ cfg.lines|join('·') }})</span>
+            </div>
+            <div class="classroom-board">Front of Room · Blackboard / Invigilator Desk</div>
+            <div class="bench-lines">
+                {% for line_cap in cfg.lines %}
+                <div class="bench-line">
+                    <div class="bench-line-title">Line {{ loop.index }} ({{ line_cap }})</div>
+                    {% if line_cap == 0 %}
+                        <div class="bench-seat is-empty"><span class="bench-label">No seats</span></div>
+                    {% else %}
+                        {% for _ in range(line_cap) %}
+                            {% set ns.bench = ns.bench + 1 %}
+                            {% set seat_match = room_seats|selectattr('0', 'equalto', ns.bench)|list %}
+                            {% if seat_match %}
+                                <div class="bench-seat is-occupied">
+                                    <span class="bench-num">Bench {{ ns.bench }}</span>
+                                    <span class="bench-label">{{ seat_match[0][1] }}</span>
+                                </div>
+                            {% else %}
+                                <div class="bench-seat is-empty">
+                                    <span class="bench-num">Bench {{ ns.bench }}</span>
+                                    <span class="bench-label">Empty</span>
+                                </div>
+                            {% endif %}
+                        {% endfor %}
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
 
 {% endblock %}

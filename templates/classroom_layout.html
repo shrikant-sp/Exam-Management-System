@@ -1,0 +1,94 @@
+{% extends 'base.html' %}
+
+{% block content %}
+
+<h1>Design Layout — Classroom {{ room.room_no }}</h1>
+<p class="muted">
+    Floor {{ room.floor_no }} · Set the number of students in each of the 4 lines (total maximum {{ max_seats }} students).
+</p>
+
+<form method="post" id="layout-form">
+    <div class="grid">
+        {% for i in range(1, 5) %}
+        <div>
+            <label for="line_{{ i }}">Line {{ i }} Students</label>
+            <input
+                type="number"
+                id="line_{{ i }}"
+                name="line_{{ i }}"
+                class="line-input"
+                min="0"
+                max="{{ max_seats }}"
+                value="{{ room.lines[i - 1] }}"
+                required
+            >
+        </div>
+        {% endfor %}
+    </div>
+
+    <p class="muted" id="preview-summary" style="margin-top: 14px;"></p>
+
+    <div class="classroom-layout-section">
+        <div class="layout-header">
+            <div>
+                <h2>Live 4-Line Classroom Preview</h2>
+            </div>
+        </div>
+
+        <div class="classroom-box">
+            <div class="classroom-board">Front of Room · Blackboard / Invigilator Desk</div>
+            <div class="bench-lines" id="preview-lines"></div>
+        </div>
+    </div>
+
+    <div class="form-actions">
+        <button type="submit" id="save-layout-btn">Save Classroom Layout</button>
+        <a class="button secondary" href="{{ url_for('classroom') }}">Back to Classroom Setup</a>
+    </div>
+</form>
+
+<script>
+(function () {
+    var inputs = Array.prototype.slice.call(document.querySelectorAll('.line-input'));
+    var container = document.getElementById('preview-lines');
+    var summary = document.getElementById('preview-summary');
+    var saveBtn = document.getElementById('save-layout-btn');
+    var maxSeats = {{ max_seats }};
+
+    function renderPreview() {
+        var counts = inputs.map(function (inp) {
+            var val = parseInt(inp.value, 10);
+            return isNaN(val) || val < 0 ? 0 : val;
+        });
+        var total = counts.reduce(function (a, b) { return a + b; }, 0);
+        var valid = total >= 1 && total <= maxSeats;
+
+        summary.textContent = 'Total Seats: ' + total + ' / ' + maxSeats + (total > maxSeats ? ' (Exceeds maximum of ' + maxSeats + ' students!)' : '');
+        summary.style.color = valid ? '' : '#b42332';
+        summary.style.fontWeight = valid ? '600' : '700';
+        saveBtn.disabled = !valid;
+
+        var benchNo = 1;
+        var html = '';
+        counts.forEach(function (count, idx) {
+            html += '<div class="bench-line">';
+            html += '<div class="bench-line-title">Line ' + (idx + 1) + ' (' + count + ')</div>';
+            if (count === 0) {
+                html += '<div class="bench-seat is-empty"><span class="bench-label">No seats</span></div>';
+            } else {
+                for (var s = 0; s < count; s++) {
+                    html += '<div class="bench-seat is-occupied"><span class="bench-num">Bench ' + benchNo + '</span><span class="bench-label">Seat ' + (s + 1) + '</span></div>';
+                    benchNo++;
+                }
+            }
+            html += '</div>';
+        });
+        container.innerHTML = html;
+    }
+
+    inputs.forEach(function (inp) { inp.addEventListener('input', renderPreview); });
+    renderPreview();
+})();
+</script>
+
+{% endblock %}

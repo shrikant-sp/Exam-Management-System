@@ -130,17 +130,57 @@
 
 
     <!-- Classroom Layout -->
-    <div id="layout">
+    <div id="layout" class="classroom-layout-section">
 
-        <h2>Classroom Seating Layout</h2>
+        <div class="layout-header">
+            <div>
+                <h2>Classroom Seating Layout</h2>
+                <p class="muted">
+                    Classroom <b>{{ result.room }}</b> · Your Bench: <b>#{{ result.bench }}</b>
+                </p>
+            </div>
+            <div class="layout-legend">
+                <span class="legend-item"><span class="legend-dot legend-yours"></span>Your Seat</span>
+                <span class="legend-item"><span class="legend-dot legend-occupied"></span>Occupied</span>
+                <span class="legend-item"><span class="legend-dot legend-empty"></span>Empty</span>
+            </div>
+        </div>
 
-        <p>
-            Assigned classroom:
-            <b>{{ result.room }}</b>
-            ·
-            Bench:
-            <b>{{ result.bench }}</b>
-        </p>
+        <div class="classroom-box">
+            <div class="classroom-board">Front of Room · Blackboard / Invigilator Desk</div>
+
+            {% set ns = namespace(bench=0) %}
+            <div class="bench-lines">
+                {% for line_cap in result.lines %}
+                <div class="bench-line">
+                    <div class="bench-line-title">Line {{ loop.index }}</div>
+                    {% if line_cap == 0 %}
+                        <div class="bench-seat is-empty"><span class="bench-label">No seats</span></div>
+                    {% else %}
+                        {% for _ in range(line_cap) %}
+                            {% set ns.bench = ns.bench + 1 %}
+                            {% if ns.bench == result.bench %}
+                                <div class="bench-seat is-yours">
+                                    <span class="bench-num">Bench {{ ns.bench }}</span>
+                                    <span class="bench-label">Your Seat</span>
+                                </div>
+                            {% elif ns.bench <= result.occupied_count %}
+                                <div class="bench-seat is-occupied">
+                                    <span class="bench-num">Bench {{ ns.bench }}</span>
+                                    <span class="bench-label">Occupied</span>
+                                </div>
+                            {% else %}
+                                <div class="bench-seat is-empty">
+                                    <span class="bench-num">Bench {{ ns.bench }}</span>
+                                    <span class="bench-label">Empty</span>
+                                </div>
+                            {% endif %}
+                        {% endfor %}
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+        </div>
 
     </div>
 

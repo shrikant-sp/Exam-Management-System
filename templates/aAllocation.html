@@ -5,7 +5,7 @@
 <h1>Exam Allocations</h1>
 
 <div class="table-wrap">
-<table>
+<table class="responsive-table">
 
     <thead>
         <tr>
@@ -14,7 +14,6 @@
             <th>Year</th>
             <th>Branch</th>
             <th>Classes</th>
-            <th>Students Allocated</th>
             <th>Actions</th>
         </tr>
     </thead>
@@ -24,14 +23,13 @@
         {% for e in exams %}
 
         <tr>
-            <td>{{ e.exam_type }}</td>
-            <td>{{ e.semester }}</td>
-            <td>{{ e.year }}</td>
-            <td>{{ e.branch }}</td>
-            <td>{{ e.classes }}</td>
-            <td>{{ e.enrollments }}</td>
+            <td data-label="Exam Type">{{ e.exam_type }}</td>
+            <td data-label="Semester">{{ e.semester }}</td>
+            <td data-label="Year">{{ e.year }}</td>
+            <td data-label="Branch">{{ e.branch }}</td>
+            <td data-label="Classes">{{ e.classes }}</td>
 
-            <td class="actions">
+            <td class="actions" data-label="Actions">
 
                 <a href="{{ url_for('view_exam', exam_id=e.id) }}">
                     View
@@ -57,7 +55,7 @@
         {% else %}
 
         <tr>
-            <td colspan="7">
+            <td colspan="6" class="empty-row">
                 No exam allocations yet.
             </td>
         </tr>
