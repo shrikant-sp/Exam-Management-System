@@ -46,6 +46,14 @@ def parse_lines(raw, fallback_cap=MAX_CLASSROOM_SEATS):
             pass
     return default_lines(fallback_cap)
 
+def infer_floor_no(room_no):
+    s = str(room_no).strip()
+    if s.upper().startswith('G'):
+        return 0
+    if len(s) > 2 and s[:-2].isdigit():
+        return int(s[:-2])
+    return 0
+
 def init_db():
     with app.app_context():
         c = db()
@@ -53,7 +61,7 @@ def init_db():
         CREATE TABLE IF NOT EXISTS admins (id INTEGER PRIMARY KEY, name TEXT NOT NULL, erp TEXT UNIQUE NOT NULL, email TEXT UNIQUE NOT NULL, phone TEXT, password TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS students (id INTEGER PRIMARY KEY, name TEXT NOT NULL, current_year TEXT, admission_year TEXT, caste TEXT, erp TEXT UNIQUE NOT NULL, course TEXT, mobile TEXT, email TEXT, password TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS student_updates (id INTEGER PRIMARY KEY, student_id INTEGER NOT NULL, data TEXT NOT NULL, submitted_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'Pending');
-        CREATE TABLE IF NOT EXISTS classrooms (id INTEGER PRIMARY KEY, floor_no INTEGER NOT NULL, room_no TEXT NOT NULL, capacity INTEGER NOT NULL DEFAULT 30, columns INTEGER NOT NULL DEFAULT 4, line_counts TEXT);
+        CREATE TABLE IF NOT EXISTS classrooms (id INTEGER PRIMARY KEY, floor_no INTEGER NOT NULL, room_no TEXT NOT NULL, capacity INTEGER NOT NULL DEFAULT 30, columns INTEGER NOT NULL DEFAULT 4, line_counts TEXT, in_setup INTEGER NOT NULL DEFAULT 1, allocated INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE IF NOT EXISTS exams (id INTEGER PRIMARY KEY, exam_type TEXT NOT NULL, semester TEXT NOT NULL, year TEXT NOT NULL, branch TEXT NOT NULL, classes TEXT NOT NULL, enrollments TEXT NOT NULL, room_configs TEXT, created_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS marks (id INTEGER PRIMARY KEY, student_id INTEGER NOT NULL, subject TEXT NOT NULL, test_no TEXT NOT NULL, marks TEXT NOT NULL);
         ''')
@@ -62,6 +70,10 @@ def init_db():
             c.execute('ALTER TABLE classrooms ADD COLUMN columns INTEGER NOT NULL DEFAULT 4')
         if 'line_counts' not in room_cols:
             c.execute('ALTER TABLE classrooms ADD COLUMN line_counts TEXT')
+        if 'in_setup' not in room_cols:
+            c.execute('ALTER TABLE classrooms ADD COLUMN in_setup INTEGER NOT NULL DEFAULT 1')
+        if 'allocated' not in room_cols:
+            c.execute('ALTER TABLE classrooms ADD COLUMN allocated INTEGER NOT NULL DEFAULT 0')
         exam_cols = {r['name'] for r in c.execute('PRAGMA table_info(exams)').fetchall()}
         if 'room_configs' not in exam_cols:
             c.execute('ALTER TABLE exams ADD COLUMN room_configs TEXT')
@@ -180,7 +192,7 @@ def adminreset():
 @app.route('/admin/dashboard', methods=['GET','POST'])
 def adashboard():
     if not admin_required(): return redirect(url_for('adminlogin'))
-    raw_rooms = db().execute('SELECT * FROM classrooms ORDER BY floor_no, room_no').fetchall()
+    raw_rooms = db().execute('SELECT * FROM classrooms WHERE allocated=0 ORDER BY floor_no, room_no').fetchall()
     rooms = [{**dict(r), 'lines': parse_lines(r['line_counts'] if 'line_counts' in r.keys() else None, r['capacity'])} for r in raw_rooms]
     if request.method == 'POST':
         student_list = [x.strip() for x in request.form['enrollments'].replace('\n', ',').split(',') if x.strip()]
@@ -192,19 +204,19 @@ def adashboard():
             return render_template('adashboard.html', rooms=rooms)
         c = db()
         placeholders = ','.join('?' for _ in selected_classes)
-        selected_rows = c.execute(f'SELECT * FROM classrooms WHERE room_no IN ({placeholders})', selected_classes).fetchall()
+        selected_rows = c.execute(f'SELECT * FROM classrooms WHERE room_no IN ({placeholders}) AND allocated=0', selected_classes).fetchall()
         room_configs = {}
         total_capacity = 0
         for r in selected_rows:
             lines = parse_lines(r['line_counts'] if 'line_counts' in r.keys() else None, r['capacity'])
             cap = sum(lines)
-            room_configs[r['room_no']] = {'capacity': cap, 'lines': lines}
+            room_configs[r['room_no']] = {'floor_no': r['floor_no'], 'capacity': cap, 'lines': lines}
             total_capacity += cap
         if len(student_list) > total_capacity:
             flash(f'Too many students ({len(student_list)}) for the selected classrooms (max {total_capacity} seats; max {MAX_CLASSROOM_SEATS} per classroom).', 'error')
             return render_template('adashboard.html', rooms=rooms)
         c.execute('INSERT INTO exams(exam_type,semester,year,branch,classes,enrollments,room_configs,created_at) VALUES(?,?,?,?,?,?,?,?)', (request.form['exam_type'],request.form['semester'],request.form['year'],request.form['branch'],classes,enrollments,json.dumps(room_configs),datetime.now().isoformat()))
-        c.execute(f'DELETE FROM classrooms WHERE room_no IN ({placeholders})', selected_classes)
+        c.execute(f'UPDATE classrooms SET allocated=1, in_setup=0 WHERE room_no IN ({placeholders})', selected_classes)
         c.commit(); flash('Exam created. The selected classrooms have been removed from Classroom Setup.', 'success'); return redirect(url_for('allocation'))
     return render_template('adashboard.html', rooms=rooms)
 
@@ -215,7 +227,32 @@ def allocation():
 
 @app.route('/admin/allocation/<int:exam_id>/delete', methods=['POST'])
 def delete_exam(exam_id):
-    if admin_required(): db().execute('DELETE FROM exams WHERE id=?',(exam_id,)); db().commit(); flash('Allocation deleted.', 'success')
+    if admin_required():
+        c = db()
+        exam = c.execute('SELECT * FROM exams WHERE id=?', (exam_id,)).fetchone()
+        if exam:
+            rooms = [room.strip() for room in exam['classes'].split(',') if room.strip()]
+            room_configs = get_room_configs(exam, rooms)
+            raw_configs = {}
+            if 'room_configs' in exam.keys() and exam['room_configs']:
+                try:
+                    raw_configs = json.loads(exam['room_configs'])
+                except (TypeError, ValueError):
+                    raw_configs = {}
+            for room_no in rooms:
+                cfg = room_configs.get(room_no, {'capacity': MAX_CLASSROOM_SEATS, 'lines': default_lines(MAX_CLASSROOM_SEATS)})
+                existing = c.execute('SELECT id FROM classrooms WHERE room_no=?', (room_no,)).fetchone()
+                if existing:
+                    c.execute('UPDATE classrooms SET allocated=0, in_setup=1 WHERE id=?', (existing['id'],))
+                else:
+                    floor_no = raw_configs.get(room_no, {}).get('floor_no', infer_floor_no(room_no))
+                    c.execute(
+                        'INSERT INTO classrooms(floor_no,room_no,capacity,columns,line_counts,in_setup,allocated) VALUES(?,?,?,?,?,?,?)',
+                        (floor_no, room_no, cfg['capacity'], CLASSROOM_LINES, json.dumps(cfg['lines']), 1, 0)
+                    )
+            c.execute('DELETE FROM exams WHERE id=?', (exam_id,))
+            c.commit()
+            flash('Allocation deleted. Classrooms have been restored to Classroom Setup and Choose Classrooms for This Exam.', 'success')
     return redirect(url_for('allocation'))
 
 @app.route('/admin/allocation/<int:exam_id>/edit', methods=['GET','POST'])
@@ -255,12 +292,12 @@ def classroom():
             flash(f'Seats per classroom must be between 1 and {MAX_CLASSROOM_SEATS}.', 'error')
             return redirect(url_for('classroom'))
         lines = default_lines(capacity)
-        c=db(); c.execute('DELETE FROM classrooms WHERE floor_no=?',(floor,))
+        c=db(); c.execute('DELETE FROM classrooms WHERE floor_no=? AND in_setup=1',(floor,))
         for room in range(1, count + 1):
             room_number = f'{floor}{room:02d}' if floor > 0 else f'G{room:02d}'
-            c.execute('INSERT INTO classrooms(floor_no,room_no,capacity,columns,line_counts) VALUES(?,?,?,?,?)', (floor, room_number, capacity, CLASSROOM_LINES, json.dumps(lines)))
+            c.execute('INSERT INTO classrooms(floor_no,room_no,capacity,columns,line_counts,in_setup,allocated) VALUES(?,?,?,?,?,?,?)', (floor, room_number, capacity, CLASSROOM_LINES, json.dumps(lines), 1, 0))
         c.commit(); flash('Classrooms saved.', 'success'); return redirect(url_for('classroom'))
-    raw_rooms = db().execute('SELECT * FROM classrooms ORDER BY floor_no,room_no').fetchall()
+    raw_rooms = db().execute('SELECT * FROM classrooms WHERE in_setup=1 ORDER BY floor_no,room_no').fetchall()
     rooms = [{**dict(r), 'lines': parse_lines(r['line_counts'] if 'line_counts' in r.keys() else None, r['capacity'])} for r in raw_rooms]
     return render_template('aclassroom.html', rooms=rooms, max_seats=MAX_CLASSROOM_SEATS)
 
@@ -294,6 +331,15 @@ def delete_classroom(classroom_id):
         c.execute('DELETE FROM classrooms WHERE id=?', (classroom_id,))
         c.commit()
         flash(f"Classroom {room['room_no']} deleted.", 'success')
+    return redirect(url_for('classroom'))
+
+@app.route('/admin/classroom/delete-all', methods=['POST'])
+def delete_all_classrooms():
+    if not admin_required(): return redirect(url_for('adminlogin'))
+    c = db()
+    c.execute('DELETE FROM classrooms')
+    c.commit()
+    flash('All classrooms deleted.', 'success')
     return redirect(url_for('classroom'))
 
 @app.route('/admin/students', methods=['GET','POST'])

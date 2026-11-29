@@ -54,6 +54,12 @@
 
 </form>
 
+{% if rooms %}
+<form method="post" action="{{ url_for('delete_all_classrooms') }}" onsubmit="return confirm('Delete all classrooms?')" style="margin-top: 12px;">
+    <button type="submit" class="danger small">Delete All Classrooms</button>
+</form>
+{% endif %}
+
 <div class="table-wrap">
 <table class="responsive-table">
 
