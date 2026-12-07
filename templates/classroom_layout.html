@@ -71,15 +71,22 @@
         var benchNo = 1;
         var html = '';
         counts.forEach(function (count, idx) {
+            var lineNum = idx + 1;
+            var isDown = lineNum % 2 === 1;
             html += '<div class="bench-line">';
-            html += '<div class="bench-line-title">Line ' + (idx + 1) + ' (' + count + ')</div>';
+            html += '<div class="bench-line-title">Row ' + lineNum + ' (' + count + ') ' + (isDown ? '&darr;' : '&uarr;') + '</div>';
             if (count === 0) {
-                html += '<div class="bench-seat is-empty"><span class="bench-label">No seats</span></div>';
+                html += '<div class="bench-seat is-empty"><span class="bench-label">No benches</span></div>';
             } else {
+                var benches = [];
                 for (var s = 0; s < count; s++) {
-                    html += '<div class="bench-seat is-occupied"><span class="bench-num">Bench ' + benchNo + '</span><span class="bench-label">Seat ' + (s + 1) + '</span></div>';
+                    benches.push(benchNo);
                     benchNo++;
                 }
+                if (!isDown) benches.reverse();
+                benches.forEach(function (b) {
+                    html += '<div class="bench-seat is-occupied"><span class="bench-num">Bench ' + b + '</span><span class="bench-label">Seat ' + b + '</span></div>';
+                });
             }
             html += '</div>';
         });

@@ -150,15 +150,16 @@
             <div class="classroom-board">Front of Room · Blackboard / Invigilator Desk</div>
 
             <div class="zigzag-wrap">
-                <div class="zigzag-rows">
-                    {% for row in result.zigzag_rows %}
-                    <div class="zigzag-row">
-                        <div class="zigzag-row-label">
-                            <span>Row {{ row.row_num }}</span>
-                            <span class="zigzag-dir">{{ 'L→R' if row.direction == 'ltr' else 'R→L' }}</span>
+                <div class="bench-lines">
+                    {% for line in result.zigzag_lines %}
+                    <div class="bench-line">
+                        <div class="bench-line-title">
+                            Row {{ line.line_num }} {{ '↓' if line.direction == 'down' else '↑' }}
                         </div>
-                        <div class="zigzag-row-benches">
-                            {% for slot in row.slots %}
+                        {% if line.count == 0 %}
+                            <div class="bench-seat is-empty"><span class="bench-label">No benches</span></div>
+                        {% else %}
+                            {% for slot in line.slots %}
                                 {% if slot.bench == result.bench %}
                                     <div class="bench-seat is-yours">
                                         <span class="bench-num">Bench {{ slot.bench }}</span>
@@ -169,18 +170,14 @@
                                         <span class="bench-num">Bench {{ slot.bench }}</span>
                                         <span class="bench-label">Occupied</span>
                                     </div>
-                                {% elif slot.in_capacity %}
+                                {% else %}
                                     <div class="bench-seat is-empty">
                                         <span class="bench-num">Bench {{ slot.bench }}</span>
                                         <span class="bench-label">Empty</span>
                                     </div>
-                                {% else %}
-                                    <div class="bench-seat is-unused">
-                                        <span class="bench-label">&mdash;</span>
-                                    </div>
                                 {% endif %}
                             {% endfor %}
-                        </div>
+                        {% endif %}
                     </div>
                     {% endfor %}
                 </div>

@@ -30,7 +30,6 @@ def close_db(_error=None):
 
 MAX_CLASSROOM_SEATS = 30
 CLASSROOM_LINES = 4
-BENCHES_PER_ROW = 6
 
 def sort_roll_numbers(students):
     seen = set()
@@ -42,27 +41,29 @@ def sort_roll_numbers(students):
             unique.append(val)
     return sorted(unique, key=lambda x: (0, int(x)) if x.isdigit() else (1, x))
 
-def build_zigzag_rows(room_seats, capacity, benches_per_row=BENCHES_PER_ROW):
-    cap = max(1, min(int(capacity), MAX_CLASSROOM_SEATS))
-    total_slots = max(cap, len(room_seats))
-    num_rows = max(1, (total_slots + benches_per_row - 1) // benches_per_row)
+def build_zigzag_lines(room_seats, line_counts):
     seat_by_bench = {bench: erp for bench, erp in room_seats}
-    rows = []
-    for r_idx in range(num_rows):
-        row_num = r_idx + 1
-        start = r_idx * benches_per_row + 1
+    lines = []
+    bench_cursor = 0
+    for idx, count in enumerate(line_counts[:CLASSROOM_LINES]):
+        line_num = idx + 1
+        direction = 'down' if line_num % 2 == 1 else 'up'
         slots = []
-        for b in range(start, start + benches_per_row):
+        for _ in range(max(0, int(count))):
+            bench_cursor += 1
             slots.append({
-                'bench': b,
-                'erp': seat_by_bench.get(b),
-                'in_capacity': b <= cap,
+                'bench': bench_cursor,
+                'erp': seat_by_bench.get(bench_cursor),
             })
-        direction = 'ltr' if row_num % 2 == 1 else 'rtl'
-        if direction == 'rtl':
+        if direction == 'up':
             slots.reverse()
-        rows.append({'row_num': row_num, 'direction': direction, 'slots': slots})
-    return rows
+        lines.append({
+            'line_num': line_num,
+            'direction': direction,
+            'count': len(slots),
+            'slots': slots,
+        })
+    return lines
 
 def default_lines(capacity):
     cap = max(1, min(int(capacity), MAX_CLASSROOM_SEATS))
@@ -311,7 +312,7 @@ def view_exam(exam_id):
     room_configs = get_room_configs(exam, rooms)
     seats, room_layouts = allocate_seats(students, rooms, room_configs)
     zigzag_layouts = {
-        r: build_zigzag_rows(room_layouts[r], room_configs[r]['capacity'])
+        r: build_zigzag_lines(room_layouts[r], room_configs[r]['lines'])
         for r in rooms
     }
     return render_template('examview.html', exam=exam, seats=seats, room_layouts=room_layouts, room_configs=room_configs, zigzag_layouts=zigzag_layouts)
@@ -509,8 +510,8 @@ def studexam():
                 room_seats = room_layouts.get(room, [])
                 occupied_count = len(room_seats)
                 total_benches = min(cfg['capacity'], MAX_CLASSROOM_SEATS)
-                zigzag_rows = build_zigzag_rows(room_seats, total_benches)
-                result={'found':True,'exam':exam,'erp':request.form['erp'],'bench':bench,'room':room,'occupied_count':occupied_count,'total_benches':total_benches,'lines':cfg['lines'],'zigzag_rows':zigzag_rows}
+                zigzag_lines = build_zigzag_lines(room_seats, cfg['lines'])
+                result={'found':True,'exam':exam,'erp':request.form['erp'],'bench':bench,'room':room,'occupied_count':occupied_count,'total_benches':total_benches,'lines':cfg['lines'],'zigzag_lines':zigzag_lines}
             else:
                 result={'found':False}
         else: result={'found':False}

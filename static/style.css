@@ -933,12 +933,13 @@ summary {
         overflow: visible !important;
     }
 
-    .zigzag-rows {
+    .bench-lines {
         min-width: 0 !important;
         width: 100%;
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
     }
 
-    .zigzag-row {
+    .bench-line {
         break-inside: avoid;
         page-break-inside: avoid;
     }
@@ -1387,6 +1388,7 @@ summary {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 14px;
     align-items: start;
+    min-width: 460px;
 }
 
 .bench-line {
@@ -1513,8 +1515,7 @@ summary {
     }
 
     .bench-lines {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 10px;
+        gap: 8px;
     }
 }
 
