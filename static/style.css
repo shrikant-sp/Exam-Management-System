@@ -921,6 +921,27 @@ summary {
     table.responsive-table td::before {
         content: none !important;
     }
+
+    .classroom-box {
+        break-inside: avoid;
+        page-break-inside: avoid;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+
+    .zigzag-wrap {
+        overflow: visible !important;
+    }
+
+    .zigzag-rows {
+        min-width: 0 !important;
+        width: 100%;
+    }
+
+    .zigzag-row {
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
 }
 
 /* =========================
@@ -1431,6 +1452,58 @@ summary {
     background: var(--white);
     color: #94a3b8;
     border: 1px dashed #cbd5e1;
+}
+
+.bench-seat.is-unused {
+    background: transparent;
+    color: #cbd5e1;
+    border: 1px dashed #e2e8f0;
+}
+
+.zigzag-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.zigzag-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 560px;
+}
+
+.zigzag-row {
+    display: grid;
+    grid-template-columns: 74px 1fr;
+    gap: 10px;
+    align-items: center;
+}
+
+.zigzag-row-label {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 8px 6px;
+    border-radius: 9px;
+    background: #edf2fa;
+    color: var(--navy);
+    font-size: 12px;
+    font-weight: 700;
+    text-align: center;
+}
+
+.zigzag-dir {
+    font-size: 11px;
+    color: var(--muted);
+    font-weight: 600;
+}
+
+.zigzag-row-benches {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 8px;
 }
 
 @media (max-width: 768px) {

@@ -62,39 +62,44 @@
 
     <div class="classroom-rooms">
         {% for room, room_seats in room_layouts.items() %}
-        {% set cfg = room_configs.get(room, {'capacity': 30, 'lines': [8, 8, 7, 7]}) %}
-        {% set ns = namespace(bench=0) %}
+        {% set cfg = room_configs.get(room, {'capacity': 30}) %}
+        {% set rows = zigzag_layouts.get(room, []) %}
         <div class="classroom-box">
             <div class="classroom-box-head">
                 <h3>Classroom {{ room }}</h3>
-                <span class="tag">{{ room_seats|length }} / {{ cfg.capacity }} Students · 4 Lines ({{ cfg.lines|join('·') }})</span>
+                <span class="tag">{{ room_seats|length }} / {{ cfg.capacity }} Students · 6 Benches / Row (Zigzag)</span>
             </div>
             <div class="classroom-board">Front of Room · Blackboard / Invigilator Desk</div>
-            <div class="bench-lines">
-                {% for line_cap in cfg.lines %}
-                <div class="bench-line">
-                    <div class="bench-line-title">Line {{ loop.index }} ({{ line_cap }})</div>
-                    {% if line_cap == 0 %}
-                        <div class="bench-seat is-empty"><span class="bench-label">No seats</span></div>
-                    {% else %}
-                        {% for _ in range(line_cap) %}
-                            {% set ns.bench = ns.bench + 1 %}
-                            {% set seat_match = room_seats|selectattr('0', 'equalto', ns.bench)|list %}
-                            {% if seat_match %}
-                                <div class="bench-seat is-occupied">
-                                    <span class="bench-num">Bench {{ ns.bench }}</span>
-                                    <span class="bench-label">{{ seat_match[0][1] }}</span>
-                                </div>
-                            {% else %}
-                                <div class="bench-seat is-empty">
-                                    <span class="bench-num">Bench {{ ns.bench }}</span>
-                                    <span class="bench-label">Empty</span>
-                                </div>
-                            {% endif %}
-                        {% endfor %}
-                    {% endif %}
+            <div class="zigzag-wrap">
+                <div class="zigzag-rows">
+                    {% for row in rows %}
+                    <div class="zigzag-row">
+                        <div class="zigzag-row-label">
+                            <span>Row {{ row.row_num }}</span>
+                            <span class="zigzag-dir">{{ 'L→R' if row.direction == 'ltr' else 'R→L' }}</span>
+                        </div>
+                        <div class="zigzag-row-benches">
+                            {% for slot in row.slots %}
+                                {% if slot.erp %}
+                                    <div class="bench-seat is-occupied">
+                                        <span class="bench-num">Bench {{ slot.bench }}</span>
+                                        <span class="bench-label">{{ slot.erp }}</span>
+                                    </div>
+                                {% elif slot.in_capacity %}
+                                    <div class="bench-seat is-empty">
+                                        <span class="bench-num">Bench {{ slot.bench }}</span>
+                                        <span class="bench-label">Empty</span>
+                                    </div>
+                                {% else %}
+                                    <div class="bench-seat is-unused">
+                                        <span class="bench-label">&mdash;</span>
+                                    </div>
+                                {% endif %}
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endfor %}
                 </div>
-                {% endfor %}
             </div>
         </div>
         {% endfor %}

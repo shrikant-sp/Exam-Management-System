@@ -30,6 +30,39 @@ def close_db(_error=None):
 
 MAX_CLASSROOM_SEATS = 30
 CLASSROOM_LINES = 4
+BENCHES_PER_ROW = 6
+
+def sort_roll_numbers(students):
+    seen = set()
+    unique = []
+    for s in students:
+        val = s.strip()
+        if val and val not in seen:
+            seen.add(val)
+            unique.append(val)
+    return sorted(unique, key=lambda x: (0, int(x)) if x.isdigit() else (1, x))
+
+def build_zigzag_rows(room_seats, capacity, benches_per_row=BENCHES_PER_ROW):
+    cap = max(1, min(int(capacity), MAX_CLASSROOM_SEATS))
+    total_slots = max(cap, len(room_seats))
+    num_rows = max(1, (total_slots + benches_per_row - 1) // benches_per_row)
+    seat_by_bench = {bench: erp for bench, erp in room_seats}
+    rows = []
+    for r_idx in range(num_rows):
+        row_num = r_idx + 1
+        start = r_idx * benches_per_row + 1
+        slots = []
+        for b in range(start, start + benches_per_row):
+            slots.append({
+                'bench': b,
+                'erp': seat_by_bench.get(b),
+                'in_capacity': b <= cap,
+            })
+        direction = 'ltr' if row_num % 2 == 1 else 'rtl'
+        if direction == 'rtl':
+            slots.reverse()
+        rows.append({'row_num': row_num, 'direction': direction, 'slots': slots})
+    return rows
 
 def default_lines(capacity):
     cap = max(1, min(int(capacity), MAX_CLASSROOM_SEATS))
@@ -101,25 +134,21 @@ def get_room_configs(exam, rooms):
     return normalized
 
 def allocate_seats(students, rooms, room_configs):
+    ordered_students = sort_roll_numbers(students)
     seats = []
     room_layouts = {r: [] for r in rooms}
     if not rooms:
         return seats, room_layouts
-    idx = 0
-    for erp in students:
-        placed = False
-        for _ in range(len(rooms)):
-            r = rooms[idx % len(rooms)]
-            idx += 1
-            cap = room_configs[r]['capacity']
-            if len(room_layouts[r]) < cap:
-                bench = len(room_layouts[r]) + 1
-                room_layouts[r].append((bench, erp))
-                seats.append((erp, r, bench))
-                placed = True
-                break
-        if not placed:
+    room_idx = 0
+    for erp in ordered_students:
+        while room_idx < len(rooms) and len(room_layouts[rooms[room_idx]]) >= room_configs[rooms[room_idx]]['capacity']:
+            room_idx += 1
+        if room_idx >= len(rooms):
             break
+        r = rooms[room_idx]
+        bench = len(room_layouts[r]) + 1
+        room_layouts[r].append((bench, erp))
+        seats.append((erp, r, bench))
     return seats, room_layouts
 
 def admin_required(): return bool(session.get('admin_id'))
@@ -195,7 +224,7 @@ def adashboard():
     raw_rooms = db().execute('SELECT * FROM classrooms WHERE allocated=0 ORDER BY floor_no, room_no').fetchall()
     rooms = [{**dict(r), 'lines': parse_lines(r['line_counts'] if 'line_counts' in r.keys() else None, r['capacity'])} for r in raw_rooms]
     if request.method == 'POST':
-        student_list = [x.strip() for x in request.form['enrollments'].replace('\n', ',').split(',') if x.strip()]
+        student_list = sort_roll_numbers(request.form['enrollments'].replace('\n', ',').split(','))
         enrollments = ','.join(student_list)
         selected_classes = request.form.getlist('classes')
         classes = ', '.join(selected_classes)
@@ -261,7 +290,7 @@ def edit_exam(exam_id):
     c = db(); exam = c.execute('SELECT * FROM exams WHERE id=?', (exam_id,)).fetchone()
     if not exam: return redirect(url_for('allocation'))
     if request.method == 'POST':
-        student_list = [x.strip() for x in request.form['enrollments'].replace('\n', ',').split(',') if x.strip()]
+        student_list = sort_roll_numbers(request.form['enrollments'].replace('\n', ',').split(','))
         rooms = [room.strip() for room in exam['classes'].split(',') if room.strip()]
         room_configs = get_room_configs(exam, rooms)
         total_capacity = sum(cfg['capacity'] for cfg in room_configs.values())
@@ -281,7 +310,11 @@ def view_exam(exam_id):
     students = [s.strip() for s in exam['enrollments'].split(',') if s.strip()]; rooms = [room.strip() for room in exam['classes'].split(',') if room.strip()]
     room_configs = get_room_configs(exam, rooms)
     seats, room_layouts = allocate_seats(students, rooms, room_configs)
-    return render_template('examview.html', exam=exam, seats=seats, room_layouts=room_layouts, room_configs=room_configs)
+    zigzag_layouts = {
+        r: build_zigzag_rows(room_layouts[r], room_configs[r]['capacity'])
+        for r in rooms
+    }
+    return render_template('examview.html', exam=exam, seats=seats, room_layouts=room_layouts, room_configs=room_configs, zigzag_layouts=zigzag_layouts)
 
 @app.route('/admin/classroom', methods=['GET','POST'])
 def classroom():
@@ -473,9 +506,11 @@ def studexam():
             if match:
                 room, bench = match
                 cfg = room_configs.get(room, {'capacity': MAX_CLASSROOM_SEATS, 'lines': default_lines(MAX_CLASSROOM_SEATS)})
-                occupied_count = len(room_layouts.get(room, []))
+                room_seats = room_layouts.get(room, [])
+                occupied_count = len(room_seats)
                 total_benches = min(cfg['capacity'], MAX_CLASSROOM_SEATS)
-                result={'found':True,'exam':exam,'erp':request.form['erp'],'bench':bench,'room':room,'occupied_count':occupied_count,'total_benches':total_benches,'lines':cfg['lines']}
+                zigzag_rows = build_zigzag_rows(room_seats, total_benches)
+                result={'found':True,'exam':exam,'erp':request.form['erp'],'bench':bench,'room':room,'occupied_count':occupied_count,'total_benches':total_benches,'lines':cfg['lines'],'zigzag_rows':zigzag_rows}
             else:
                 result={'found':False}
         else: result={'found':False}
