@@ -1,4 +1,4 @@
-# Exam Management Portal
+# Exam Management System
 
 A responsive **Flask + SQLite** web application for managing college examinations, classroom seating layouts, student records, and class test marks across **laptop and mobile** devices.
 
