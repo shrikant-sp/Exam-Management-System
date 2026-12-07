@@ -1,27 +1,24 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ title or 'Exam Portal' }}</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
+
 <body class="{% block bodyclass %}{% endblock %}">
 
-<nav class="navbar">
-    <div class="nav-inner">
-        <a class="brand" href="{{ url_for('index') }}">
-            Exam Portal
-        </a>
+    <nav class="navbar">
+        <div class="nav-inner">
+            <a class="brand" href="{{ url_for('index') }}">
+                Exam Portal
+            </a>
 
-        {% if session.admin_id or session.student_id %}
-            <button
-                type="button"
-                class="nav-toggle"
-                aria-label="Toggle navigation menu"
-                aria-expanded="false"
-                aria-controls="nav-links"
-            >
+            {% if session.admin_id or session.student_id %}
+            <button type="button" class="nav-toggle" aria-label="Toggle navigation menu" aria-expanded="false"
+                aria-controls="nav-links">
                 <span></span>
                 <span></span>
                 <span></span>
@@ -29,62 +26,72 @@
 
             <div class="nav-links" id="nav-links">
                 {% if session.admin_id %}
-                    <a href="{{ url_for('adashboard') }}" class="{% if request.endpoint == 'adashboard' %}active{% endif %}">Exam</a>
-                    <a href="{{ url_for('allocation') }}" class="{% if request.endpoint in ['allocation', 'view_exam', 'edit_exam'] %}active{% endif %}">Allocation</a>
-                    <a href="{{ url_for('classroom') }}" class="{% if request.endpoint == 'classroom' %}active{% endif %}">Classroom</a>
-                    <a href="{{ url_for('studentinfo') }}" class="{% if request.endpoint in ['studentinfo', 'edit_student'] %}active{% endif %}">Student Info</a>
-                    <a href="{{ url_for('adminmarks') }}" class="{% if request.endpoint in ['adminmarks', 'addmarks', 'view_student_marks', 'editmarks'] %}active{% endif %}">Marks</a>
+                <a href="{{ url_for('adashboard') }}"
+                    class="{% if request.endpoint == 'adashboard' %}active{% endif %}">Exam</a>
+                <a href="{{ url_for('allocation') }}"
+                    class="{% if request.endpoint in ['allocation', 'view_exam', 'edit_exam'] %}active{% endif %}">Allocation</a>
+                <a href="{{ url_for('classroom') }}"
+                    class="{% if request.endpoint == 'classroom' %}active{% endif %}">Classroom</a>
+                <a href="{{ url_for('studentinfo') }}"
+                    class="{% if request.endpoint in ['studentinfo', 'edit_student'] %}active{% endif %}">Student
+                    Info</a>
+                <a href="{{ url_for('adminmarks') }}"
+                    class="{% if request.endpoint in ['adminmarks', 'addmarks', 'view_student_marks', 'editmarks'] %}active{% endif %}">Marks</a>
                 {% elif session.student_id %}
-                    <a href="{{ url_for('studdashboard') }}" class="{% if request.endpoint == 'studdashboard' %}active{% endif %}">Dashboard</a>
-                    <a href="{{ url_for('studexam') }}" class="{% if request.endpoint == 'studexam' %}active{% endif %}">Exam</a>
-                    <a href="{{ url_for('studmarks') }}" class="{% if request.endpoint == 'studmarks' %}active{% endif %}">Marks</a>
+                <a href="{{ url_for('studdashboard') }}"
+                    class="{% if request.endpoint == 'studdashboard' %}active{% endif %}">Dashboard</a>
+                <a href="{{ url_for('studexam') }}"
+                    class="{% if request.endpoint == 'studexam' %}active{% endif %}">Exam</a>
+                <a href="{{ url_for('studmarks') }}"
+                    class="{% if request.endpoint == 'studmarks' %}active{% endif %}">Marks</a>
                 {% endif %}
 
                 <a href="{{ url_for('logout') }}" class="nav-logout">Logout</a>
             </div>
-        {% endif %}
-    </div>
-</nav>
+            {% endif %}
+        </div>
+    </nav>
 
-<main class="card {% block cardclass %}{% endblock %}">
-    {% with messages = get_flashed_messages(with_categories=true) %}
+    <main class="card {% block cardclass %}{% endblock %}">
+        {% with messages = get_flashed_messages(with_categories=true) %}
         {% for category, message in messages %}
-            <div class="flash {{ category }}">{{ message }}</div>
+        <div class="flash {{ category }}">{{ message }}</div>
         {% endfor %}
-    {% endwith %}
+        {% endwith %}
 
-    {% block content %}{% endblock %}
-</main>
+        {% block content %}{% endblock %}
+    </main>
 
-<script>
-(function () {
-    var toggle = document.querySelector('.nav-toggle');
-    var links = document.getElementById('nav-links');
-    if (!toggle || !links) return;
+    <script>
+        (function () {
+            var toggle = document.querySelector('.nav-toggle');
+            var links = document.getElementById('nav-links');
+            if (!toggle || !links) return;
 
-    toggle.addEventListener('click', function () {
-        var isOpen = links.classList.toggle('open');
-        toggle.classList.toggle('open', isOpen);
-        toggle.setAttribute('aria-expanded', String(isOpen));
-    });
+            toggle.addEventListener('click', function () {
+                var isOpen = links.classList.toggle('open');
+                toggle.classList.toggle('open', isOpen);
+                toggle.setAttribute('aria-expanded', String(isOpen));
+            });
 
-    links.querySelectorAll('a').forEach(function (link) {
-        link.addEventListener('click', function () {
-            links.classList.remove('open');
-            toggle.classList.remove('open');
-            toggle.setAttribute('aria-expanded', 'false');
-        });
-    });
+            links.querySelectorAll('a').forEach(function (link) {
+                link.addEventListener('click', function () {
+                    links.classList.remove('open');
+                    toggle.classList.remove('open');
+                    toggle.setAttribute('aria-expanded', 'false');
+                });
+            });
 
-    document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape' && links.classList.contains('open')) {
-            links.classList.remove('open');
-            toggle.classList.remove('open');
-            toggle.setAttribute('aria-expanded', 'false');
-        }
-    });
-})();
-</script>
+            document.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape' && links.classList.contains('open')) {
+                    links.classList.remove('open');
+                    toggle.classList.remove('open');
+                    toggle.setAttribute('aria-expanded', 'false');
+                }
+            });
+        })();
+    </script>
 
 </body>
+
 </html>

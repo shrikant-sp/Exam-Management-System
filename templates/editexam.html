@@ -6,71 +6,61 @@
 
 <form method="post">
 
-
 <div class="grid">
-
     <div>
         <label for="exam_type">Exam Type</label>
-        <input
-            type="text"
-            id="exam_type"
-            name="exam_type"
-            value="{{ exam.exam_type }}"
-            required
-        >
+        <input type="text" id="exam_type" name="exam_type" value="{{ exam.exam_type }}" required>
     </div>
-
-    <div>
-        <label for="semester">Semester</label>
-        <input
-            type="text"
-            id="semester"
-            name="semester"
-            value="{{ exam.semester }}"
-            required
-        >
-    </div>
-
-    <div>
-        <label for="year">Year</label>
-        <input
-            type="text"
-            id="year"
-            name="year"
-            value="{{ exam.year }}"
-            required
-        >
-    </div>
-
-    <div>
-        <label for="branch">Branch</label>
-        <input
-            type="text"
-            id="branch"
-            name="branch"
-            value="{{ exam.branch }}"
-            required
-        >
-    </div>
-
 </div>
 
-<label for="enrollments">
-    Student Enrollment Numbers
-</label>
+<div class="exam-class-block">
+    <h2>{{ 'Class A — Left Seat' if exam.seats_per_bench == 2 else 'Class Details' }}</h2>
+    <div class="grid">
+        <div>
+            <label for="semester">Semester</label>
+            <input type="text" id="semester" name="semester" value="{{ exam.semester }}" required>
+        </div>
+        <div>
+            <label for="year">Year</label>
+            <input type="text" id="year" name="year" value="{{ exam.year }}" required>
+        </div>
+        <div>
+            <label for="branch">Branch</label>
+            <input type="text" id="branch" name="branch" value="{{ exam.branch }}" required>
+        </div>
+    </div>
 
-<textarea
-    id="enrollments"
-    name="enrollments"
-    rows="8"
-    placeholder="One ERP number per line or comma-separated"
-    required
->{{ exam.enrollments }}</textarea>
+    <label for="enrollments">Student Enrollment Numbers</label>
+    <textarea id="enrollments" name="enrollments" rows="6" placeholder="One ERP number per line or comma-separated" required>{{ exam.enrollments }}</textarea>
+</div>
 
-<button type="submit">
-    Save Changes
-</button>
+{% if exam.seats_per_bench == 2 %}
+<div class="exam-class-block">
+    <h2>Class B — Right Seat</h2>
+    <div class="grid">
+        <div>
+            <label for="semester_b">Semester (Class B)</label>
+            <input type="text" id="semester_b" name="semester_b" value="{{ exam.semester_b or '' }}" required>
+        </div>
+        <div>
+            <label for="year_b">Year (Class B)</label>
+            <input type="text" id="year_b" name="year_b" value="{{ exam.year_b or '' }}" required>
+        </div>
+        <div>
+            <label for="branch_b">Branch (Class B)</label>
+            <input type="text" id="branch_b" name="branch_b" value="{{ exam.branch_b or '' }}" required>
+        </div>
+    </div>
 
+    <label for="enrollments_b">Class B Enrollment Numbers</label>
+    <textarea id="enrollments_b" name="enrollments_b" rows="6" placeholder="One ERP number per line or comma-separated" required>{{ exam.enrollments_b or '' }}</textarea>
+</div>
+{% endif %}
+
+<div class="form-actions">
+    <button type="submit">Save Changes</button>
+    <a class="button secondary" href="{{ url_for('allocation') }}">Cancel</a>
+</div>
 
 </form>
 

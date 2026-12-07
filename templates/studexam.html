@@ -96,13 +96,13 @@
         <div>
             <b>Semester</b>
             <br>
-            {{ result.exam.semester }}
+            {{ result.semester }}
         </div>
 
         <div>
             <b>Branch</b>
             <br>
-            {{ result.exam.branch }}
+            {{ result.branch }}
         </div>
 
         <div>
@@ -116,6 +116,14 @@
             <br>
             {{ result.room }}
         </div>
+
+        {% if result.seats_per_bench == 2 %}
+        <div>
+            <b>Seat Side</b>
+            <br>
+            {{ result.seat_side }} Seat
+        </div>
+        {% endif %}
 
     </div>
 
@@ -137,6 +145,7 @@
                 <h2>Classroom Seating Layout</h2>
                 <p class="muted">
                     Classroom <b>{{ result.room }}</b> · Your Bench: <b>#{{ result.bench }}</b>
+                    {% if result.seats_per_bench == 2 %} · <b>{{ result.seat_side }} Seat</b>{% endif %}
                 </p>
             </div>
             <div class="layout-legend">
@@ -160,21 +169,39 @@
                             <div class="bench-seat is-empty"><span class="bench-label">No benches</span></div>
                         {% else %}
                             {% for slot in line.slots %}
-                                {% if slot.bench == result.bench %}
-                                    <div class="bench-seat is-yours">
+                                {% if result.seats_per_bench == 2 %}
+                                    {% set is_left_yours = (slot.bench == result.bench and result.seat_side == 'Left') %}
+                                    {% set is_right_yours = (slot.bench == result.bench and result.seat_side == 'Right') %}
+                                    <div class="bench-seat bench-seat-pair {{ 'is-yours-card' if (is_left_yours or is_right_yours) else '' }}">
                                         <span class="bench-num">Bench {{ slot.bench }}</span>
-                                        <span class="bench-label">Your Seat ({{ result.erp }})</span>
-                                    </div>
-                                {% elif slot.erp %}
-                                    <div class="bench-seat is-occupied">
-                                        <span class="bench-num">Bench {{ slot.bench }}</span>
-                                        <span class="bench-label">Occupied</span>
+                                        <div class="bench-pair">
+                                            <div class="bench-half {{ 'is-yours' if is_left_yours else ('bench-half-a' if slot.erp else 'is-empty') }}">
+                                                <small>L</small>
+                                                <span>{{ 'You' if is_left_yours else ('Occ' if slot.erp else '—') }}</span>
+                                            </div>
+                                            <div class="bench-half {{ 'is-yours' if is_right_yours else ('bench-half-b' if slot.erp_b else 'is-empty') }}">
+                                                <small>R</small>
+                                                <span>{{ 'You' if is_right_yours else ('Occ' if slot.erp_b else '—') }}</span>
+                                            </div>
+                                        </div>
                                     </div>
                                 {% else %}
-                                    <div class="bench-seat is-empty">
-                                        <span class="bench-num">Bench {{ slot.bench }}</span>
-                                        <span class="bench-label">Empty</span>
-                                    </div>
+                                    {% if slot.bench == result.bench %}
+                                        <div class="bench-seat is-yours">
+                                            <span class="bench-num">Bench {{ slot.bench }}</span>
+                                            <span class="bench-label">Your Seat ({{ result.erp }})</span>
+                                        </div>
+                                    {% elif slot.erp %}
+                                        <div class="bench-seat is-occupied">
+                                            <span class="bench-num">Bench {{ slot.bench }}</span>
+                                            <span class="bench-label">Occupied</span>
+                                        </div>
+                                    {% else %}
+                                        <div class="bench-seat is-empty">
+                                            <span class="bench-num">Bench {{ slot.bench }}</span>
+                                            <span class="bench-label">Empty</span>
+                                        </div>
+                                    {% endif %}
                                 {% endif %}
                             {% endfor %}
                         {% endif %}

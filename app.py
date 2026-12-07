@@ -1,8 +1,26 @@
 from flask import Flask, flash, g, redirect, render_template, request, session, url_for
 from flask_mail import Mail, Message
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
-import json, os, secrets, sqlite3
+import json, os, secrets, smtplib, sqlite3
 from datetime import datetime
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
+
+def load_dotenv(path):
+    if not os.path.exists(path):
+        return
+    with open(path, 'r', encoding='utf-8') as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith('#') or '=' not in line:
+                continue
+            key, val = line.split('=', 1)
+            key = key.strip()
+            val = val.strip().strip('"').strip("'")
+            if key:
+                os.environ[key] = val
+
+load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), '.env'))
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'change-this-local-secret')
@@ -10,8 +28,9 @@ app.config['DATABASE'] = os.path.join(app.root_path, 'exam_portal.db')
 app.config['MAIL_SERVER'] = os.environ.get('MAIL_SERVER', 'smtp.gmail.com')
 app.config['MAIL_PORT'] = int(os.environ.get('MAIL_PORT', '587'))
 app.config['MAIL_USE_TLS'] = os.environ.get('MAIL_USE_TLS', 'true').lower() == 'true'
+app.config['MAIL_USE_SSL'] = os.environ.get('MAIL_USE_SSL', 'false').lower() == 'true'
 app.config['MAIL_USERNAME'] = os.environ.get('MAIL_USERNAME')
-app.config['MAIL_PASSWORD'] = os.environ.get('MAIL_PASSWORD')
+app.config['MAIL_PASSWORD'] = (os.environ.get('MAIL_PASSWORD') or '').replace(' ', '')
 app.config['MAIL_DEFAULT_SENDER'] = os.environ.get('MAIL_FROM') or app.config['MAIL_USERNAME']
 app.jinja_env.filters['fromjson'] = json.loads
 mail = Mail(app)
@@ -41,8 +60,9 @@ def sort_roll_numbers(students):
             unique.append(val)
     return sorted(unique, key=lambda x: (0, int(x)) if x.isdigit() else (1, x))
 
-def build_zigzag_lines(room_seats, line_counts):
+def build_zigzag_lines(room_seats, line_counts, right_seats=None):
     seat_by_bench = {bench: erp for bench, erp in room_seats}
+    right_by_bench = {bench: erp for bench, erp in (right_seats or [])}
     lines = []
     bench_cursor = 0
     for idx, count in enumerate(line_counts[:CLASSROOM_LINES]):
@@ -54,6 +74,7 @@ def build_zigzag_lines(room_seats, line_counts):
             slots.append({
                 'bench': bench_cursor,
                 'erp': seat_by_bench.get(bench_cursor),
+                'erp_b': right_by_bench.get(bench_cursor),
             })
         if direction == 'up':
             slots.reverse()
@@ -96,7 +117,7 @@ def init_db():
         CREATE TABLE IF NOT EXISTS students (id INTEGER PRIMARY KEY, name TEXT NOT NULL, current_year TEXT, admission_year TEXT, caste TEXT, erp TEXT UNIQUE NOT NULL, course TEXT, mobile TEXT, email TEXT, password TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS student_updates (id INTEGER PRIMARY KEY, student_id INTEGER NOT NULL, data TEXT NOT NULL, submitted_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'Pending');
         CREATE TABLE IF NOT EXISTS classrooms (id INTEGER PRIMARY KEY, floor_no INTEGER NOT NULL, room_no TEXT NOT NULL, capacity INTEGER NOT NULL DEFAULT 30, columns INTEGER NOT NULL DEFAULT 4, line_counts TEXT, in_setup INTEGER NOT NULL DEFAULT 1, allocated INTEGER NOT NULL DEFAULT 0);
-        CREATE TABLE IF NOT EXISTS exams (id INTEGER PRIMARY KEY, exam_type TEXT NOT NULL, semester TEXT NOT NULL, year TEXT NOT NULL, branch TEXT NOT NULL, classes TEXT NOT NULL, enrollments TEXT NOT NULL, room_configs TEXT, created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS exams (id INTEGER PRIMARY KEY, exam_type TEXT NOT NULL, semester TEXT NOT NULL, year TEXT NOT NULL, branch TEXT NOT NULL, classes TEXT NOT NULL, enrollments TEXT NOT NULL, room_configs TEXT, seats_per_bench INTEGER NOT NULL DEFAULT 1, semester_b TEXT, year_b TEXT, branch_b TEXT, enrollments_b TEXT, created_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS marks (id INTEGER PRIMARY KEY, student_id INTEGER NOT NULL, subject TEXT NOT NULL, test_no TEXT NOT NULL, marks TEXT NOT NULL);
         ''')
         room_cols = {r['name'] for r in c.execute('PRAGMA table_info(classrooms)').fetchall()}
@@ -111,6 +132,11 @@ def init_db():
         exam_cols = {r['name'] for r in c.execute('PRAGMA table_info(exams)').fetchall()}
         if 'room_configs' not in exam_cols:
             c.execute('ALTER TABLE exams ADD COLUMN room_configs TEXT')
+        if 'seats_per_bench' not in exam_cols:
+            c.execute('ALTER TABLE exams ADD COLUMN seats_per_bench INTEGER NOT NULL DEFAULT 1')
+        for col in ('semester_b', 'year_b', 'branch_b', 'enrollments_b'):
+            if col not in exam_cols:
+                c.execute(f'ALTER TABLE exams ADD COLUMN {col} TEXT')
         c.commit()
 
 def get_room_configs(exam, rooms):
@@ -155,17 +181,67 @@ def allocate_seats(students, rooms, room_configs):
 def admin_required(): return bool(session.get('admin_id'))
 def student_required(): return bool(session.get('student_id'))
 
+def build_otp_email_html(otp):
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
+<body style="margin:0;padding:24px 12px;background-color:#f3f6fc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1f2a44;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:480px;margin:0 auto;background:#ffffff;border:1px solid #dce4f0;border-radius:16px;overflow:hidden;box-shadow:0 8px 24px rgba(23,42,75,0.08);">
+    <tr>
+      <td style="background:linear-gradient(135deg,#172a4b,#2d4c82);padding:26px 28px;text-align:center;">
+        <div style="font-size:12px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#cbd5e1;margin-bottom:6px;">Security Verification</div>
+        <div style="font-size:22px;font-weight:700;color:#ffffff;">Exam Management Portal</div>
+      </td>
+    </tr>
+    <tr>
+      <td style="padding:30px 28px 24px;text-align:center;">
+        <h2 style="margin:0 0 10px;font-size:20px;color:#20365f;">Your Login Verification Code</h2>
+        <p style="margin:0 0 22px;font-size:15px;line-height:1.5;color:#5d6c86;">
+          Enter the 6-digit code below to sign in to your account.
+        </p>
+        <div style="display:inline-block;padding:16px 28px;background:#f4f7fc;border:2px dashed #304a7d;border-radius:12px;font-family:'Courier New',Courier,monospace;font-size:32px;font-weight:800;letter-spacing:8px;color:#20365f;">
+          {otp}
+        </div>
+        <p style="margin:22px 0 0;font-size:13.5px;line-height:1.5;color:#64748b;">
+          This code expires in <strong>90 seconds</strong>.<br>
+          If you did not request this login, please ignore this email and do not share this code with anyone.
+        </p>
+      </td>
+    </tr>
+    <tr>
+      <td style="padding:14px 28px;background:#f8fafe;border-top:1px solid #e2e8f0;text-align:center;font-size:12px;color:#8a97ad;">
+        Exam Management Portal &middot; Automated Verification Email
+      </td>
+    </tr>
+  </table>
+</body>
+</html>"""
+
 def send_otp_email(recipient, otp):
-    """Send a login OTP through Flask-Mail."""
+    """Send a styled HTML login OTP through Flask-Mail, with SMTP_SSL port 465 fallback."""
     if not all((app.config['MAIL_USERNAME'], app.config['MAIL_PASSWORD'], app.config['MAIL_DEFAULT_SENDER'])):
         return False, 'Email is not configured. Set MAIL_SERVER, MAIL_USERNAME, MAIL_PASSWORD, and MAIL_FROM.'
+    subject = 'Your Exam Portal login code'
+    plain_body = f'Your Exam Portal verification code is: {otp}\n\nThis code expires in 90 seconds. Do not share it with anyone.'
+    html_body = build_otp_email_html(otp)
     try:
-        message = Message('Your Exam Portal login code', recipients=[recipient])
-        message.body = f'Your Exam Portal verification code is: {otp}\n\nThis code expires in 10 minutes. Do not share it with anyone.'
+        message = Message(subject, recipients=[recipient], body=plain_body, html=html_body)
         mail.send(message)
         return True, None
-    except Exception as error:
-        return False, f'Unable to send the OTP email: {error}'
+    except Exception as primary_error:
+        try:
+            mime_msg = MIMEMultipart('alternative')
+            mime_msg['Subject'] = subject
+            mime_msg['From'] = app.config['MAIL_DEFAULT_SENDER']
+            mime_msg['To'] = recipient
+            mime_msg.attach(MIMEText(plain_body, 'plain', 'utf-8'))
+            mime_msg.attach(MIMEText(html_body, 'html', 'utf-8'))
+            with smtplib.SMTP_SSL(app.config['MAIL_SERVER'], 465, timeout=15) as server:
+                server.login(app.config['MAIL_USERNAME'], app.config['MAIL_PASSWORD'])
+                server.sendmail(app.config['MAIL_DEFAULT_SENDER'], [recipient], mime_msg.as_string())
+            return True, None
+        except Exception as ssl_error:
+            return False, f'Unable to send the OTP email: {primary_error} (SSL 465 fallback: {ssl_error})'
 
 def start_otp_login(user, role):
     otp = f'{secrets.randbelow(1_000_000):06d}'
@@ -174,7 +250,7 @@ def start_otp_login(user, role):
         flash(error, 'error')
         return False
     session.clear()
-    session['otp_token'] = otp_serializer.dumps({'otp': otp, 'user_id': user['id'], 'role': role, 'name': user['name']})
+    session['otp_token'] = otp_serializer.dumps({'otp': otp, 'user_id': user['id'], 'role': role, 'name': user['name'], 'email': user['email']})
     session['otp_email'] = user['email']
     return True
 
@@ -225,8 +301,20 @@ def adashboard():
     raw_rooms = db().execute('SELECT * FROM classrooms WHERE allocated=0 ORDER BY floor_no, room_no').fetchall()
     rooms = [{**dict(r), 'lines': parse_lines(r['line_counts'] if 'line_counts' in r.keys() else None, r['capacity'])} for r in raw_rooms]
     if request.method == 'POST':
+        seats_per_bench = 2 if request.form.get('seats_per_bench') == '2' else 1
         student_list = sort_roll_numbers(request.form['enrollments'].replace('\n', ',').split(','))
         enrollments = ','.join(student_list)
+        student_list_b = []
+        enrollments_b = ''
+        semester_b = request.form.get('semester_b', '').strip()
+        year_b = request.form.get('year_b', '').strip()
+        branch_b = request.form.get('branch_b', '').strip()
+        if seats_per_bench == 2:
+            student_list_b = sort_roll_numbers(request.form.get('enrollments_b', '').replace('\n', ',').split(','))
+            enrollments_b = ','.join(student_list_b)
+            if not all((semester_b, year_b, branch_b)) or not student_list_b:
+                flash('Enter Semester, Year, Branch, and Enrollment Numbers for Class B (Right Seat).', 'error')
+                return render_template('adashboard.html', rooms=rooms)
         selected_classes = request.form.getlist('classes')
         classes = ', '.join(selected_classes)
         if not classes:
@@ -243,9 +331,15 @@ def adashboard():
             room_configs[r['room_no']] = {'floor_no': r['floor_no'], 'capacity': cap, 'lines': lines}
             total_capacity += cap
         if len(student_list) > total_capacity:
-            flash(f'Too many students ({len(student_list)}) for the selected classrooms (max {total_capacity} seats; max {MAX_CLASSROOM_SEATS} per classroom).', 'error')
+            flash(f'Too many Class A students ({len(student_list)}) for the selected benches (max {total_capacity} benches; max {MAX_CLASSROOM_SEATS} per classroom).', 'error')
             return render_template('adashboard.html', rooms=rooms)
-        c.execute('INSERT INTO exams(exam_type,semester,year,branch,classes,enrollments,room_configs,created_at) VALUES(?,?,?,?,?,?,?,?)', (request.form['exam_type'],request.form['semester'],request.form['year'],request.form['branch'],classes,enrollments,json.dumps(room_configs),datetime.now().isoformat()))
+        if seats_per_bench == 2 and len(student_list_b) > total_capacity:
+            flash(f'Too many Class B students ({len(student_list_b)}) for the selected benches (max {total_capacity} benches; max {MAX_CLASSROOM_SEATS} per classroom).', 'error')
+            return render_template('adashboard.html', rooms=rooms)
+        c.execute(
+            'INSERT INTO exams(exam_type,semester,year,branch,classes,enrollments,room_configs,seats_per_bench,semester_b,year_b,branch_b,enrollments_b,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
+            (request.form['exam_type'],request.form['semester'],request.form['year'],request.form['branch'],classes,enrollments,json.dumps(room_configs),seats_per_bench,semester_b,year_b,branch_b,enrollments_b,datetime.now().isoformat())
+        )
         c.execute(f'UPDATE classrooms SET allocated=1, in_setup=0 WHERE room_no IN ({placeholders})', selected_classes)
         c.commit(); flash('Exam created. The selected classrooms have been removed from Classroom Setup.', 'success'); return redirect(url_for('allocation'))
     return render_template('adashboard.html', rooms=rooms)
@@ -290,16 +384,28 @@ def edit_exam(exam_id):
     if not admin_required(): return redirect(url_for('adminlogin'))
     c = db(); exam = c.execute('SELECT * FROM exams WHERE id=?', (exam_id,)).fetchone()
     if not exam: return redirect(url_for('allocation'))
+    seats_per_bench = exam['seats_per_bench'] if 'seats_per_bench' in exam.keys() and exam['seats_per_bench'] == 2 else 1
     if request.method == 'POST':
         student_list = sort_roll_numbers(request.form['enrollments'].replace('\n', ',').split(','))
         rooms = [room.strip() for room in exam['classes'].split(',') if room.strip()]
         room_configs = get_room_configs(exam, rooms)
         total_capacity = sum(cfg['capacity'] for cfg in room_configs.values())
         if len(student_list) > total_capacity:
-            flash(f'Too many students ({len(student_list)}) for the assigned classrooms (max {total_capacity} seats; max {MAX_CLASSROOM_SEATS} per classroom).', 'error')
+            flash(f'Too many Class A students ({len(student_list)}) for the assigned benches (max {total_capacity} benches).', 'error')
             return render_template('editexam.html', exam=exam)
         enrollments = ','.join(student_list)
-        c.execute('UPDATE exams SET exam_type=?,semester=?,year=?,branch=?,enrollments=? WHERE id=?', (request.form['exam_type'],request.form['semester'],request.form['year'],request.form['branch'],enrollments,exam_id))
+        if seats_per_bench == 2:
+            student_list_b = sort_roll_numbers(request.form.get('enrollments_b', '').replace('\n', ',').split(','))
+            if len(student_list_b) > total_capacity:
+                flash(f'Too many Class B students ({len(student_list_b)}) for the assigned benches (max {total_capacity} benches).', 'error')
+                return render_template('editexam.html', exam=exam)
+            enrollments_b = ','.join(student_list_b)
+            c.execute(
+                'UPDATE exams SET exam_type=?,semester=?,year=?,branch=?,enrollments=?,semester_b=?,year_b=?,branch_b=?,enrollments_b=? WHERE id=?',
+                (request.form['exam_type'],request.form['semester'],request.form['year'],request.form['branch'],enrollments,request.form.get('semester_b','').strip(),request.form.get('year_b','').strip(),request.form.get('branch_b','').strip(),enrollments_b,exam_id)
+            )
+        else:
+            c.execute('UPDATE exams SET exam_type=?,semester=?,year=?,branch=?,enrollments=? WHERE id=?', (request.form['exam_type'],request.form['semester'],request.form['year'],request.form['branch'],enrollments,exam_id))
         c.commit(); flash('Allocation updated.', 'success'); return redirect(url_for('allocation'))
     return render_template('editexam.html', exam=exam)
 
@@ -308,14 +414,20 @@ def view_exam(exam_id):
     if not admin_required(): return redirect(url_for('adminlogin'))
     exam=db().execute('SELECT * FROM exams WHERE id=?',(exam_id,)).fetchone()
     if not exam: return redirect(url_for('allocation'))
+    seats_per_bench = exam['seats_per_bench'] if 'seats_per_bench' in exam.keys() and exam['seats_per_bench'] == 2 else 1
     students = [s.strip() for s in exam['enrollments'].split(',') if s.strip()]; rooms = [room.strip() for room in exam['classes'].split(',') if room.strip()]
     room_configs = get_room_configs(exam, rooms)
-    seats, room_layouts = allocate_seats(students, rooms, room_configs)
+    seats_a, layouts_a = allocate_seats(students, rooms, room_configs)
+    seats_b = []
+    layouts_b = {r: [] for r in rooms}
+    if seats_per_bench == 2:
+        students_b = [s.strip() for s in (exam['enrollments_b'] or '').split(',') if s.strip()]
+        seats_b, layouts_b = allocate_seats(students_b, rooms, room_configs)
     zigzag_layouts = {
-        r: build_zigzag_lines(room_layouts[r], room_configs[r]['lines'])
+        r: build_zigzag_lines(layouts_a[r], room_configs[r]['lines'], layouts_b[r] if seats_per_bench == 2 else None)
         for r in rooms
     }
-    return render_template('examview.html', exam=exam, seats=seats, room_layouts=room_layouts, room_configs=room_configs, zigzag_layouts=zigzag_layouts)
+    return render_template('examview.html', exam=exam, seats_a=seats_a, seats_b=seats_b, room_layouts=layouts_a, layouts_b=layouts_b, room_configs=room_configs, zigzag_layouts=zigzag_layouts, seats_per_bench=seats_per_bench)
 
 @app.route('/admin/classroom', methods=['GET','POST'])
 def classroom():
@@ -471,11 +583,14 @@ def verifyotp():
     if not session.get('otp_token'):
         flash('Please log in to receive a verification code.', 'error')
         return redirect(url_for('index'))
+    expired = False
     if request.method == 'POST':
         try:
-            otp_data = otp_serializer.loads(session['otp_token'], max_age=600)
+            otp_data = otp_serializer.loads(session['otp_token'], max_age=90)
         except SignatureExpired:
-            session.clear(); flash('Your verification code has expired. Please log in again.', 'error'); return redirect(url_for('index'))
+            expired = True
+            flash('Your verification code has expired. Click Resend OTP to receive a new code.', 'error')
+            return render_template('verifyotp.html', email=session.get('otp_email', ''), expired=expired)
         except BadSignature:
             session.clear(); flash('Your verification session is invalid. Please log in again.', 'error'); return redirect(url_for('index'))
         if secrets.compare_digest(request.form.get('otp', ''), otp_data['otp']):
@@ -485,7 +600,34 @@ def verifyotp():
             if role == 'admin': session['admin_name'] = name
             return redirect(url_for('adashboard' if role == 'admin' else 'studdashboard'))
         flash('Incorrect verification code.', 'error')
-    return render_template('verifyotp.html', email=session['otp_email'])
+    else:
+        try:
+            otp_serializer.loads(session['otp_token'], max_age=90)
+        except SignatureExpired:
+            expired = True
+        except BadSignature:
+            session.clear(); flash('Your verification session is invalid. Please log in again.', 'error'); return redirect(url_for('index'))
+    return render_template('verifyotp.html', email=session.get('otp_email', ''), expired=expired)
+
+@app.route('/resend-otp', methods=['POST'])
+def resendotp():
+    if not session.get('otp_token'):
+        flash('Please log in to receive a verification code.', 'error')
+        return redirect(url_for('index'))
+    try:
+        otp_data = otp_serializer.loads(session['otp_token'])
+    except BadSignature:
+        session.clear()
+        flash('Your verification session is invalid. Please log in again.', 'error')
+        return redirect(url_for('index'))
+    user = {
+        'id': otp_data['user_id'],
+        'name': otp_data['name'],
+        'email': otp_data.get('email') or session.get('otp_email', ''),
+    }
+    if start_otp_login(user, otp_data['role']):
+        flash('A new verification code has been sent to your email.', 'success')
+    return redirect(url_for('verifyotp'))
 
 @app.route('/student/dashboard')
 def studdashboard():
@@ -497,24 +639,63 @@ def studexam():
     if not student_required(): return redirect(url_for('studlogin'))
     result=None
     if request.method == 'POST':
-        exam=db().execute('SELECT * FROM exams WHERE exam_type=? AND semester=? AND year=? AND branch=? AND instr(enrollments,?)>0 ORDER BY id DESC LIMIT 1',(request.form['exam_type'],request.form['semester'],request.form['year'],request.form['branch'],request.form['erp'])).fetchone()
-        if exam:
-            enrolled = [e.strip() for e in exam['enrollments'].split(',') if e.strip()]
-            rooms = [room.strip() for room in exam['classes'].split(',') if room.strip()]
-            room_configs = get_room_configs(exam, rooms)
-            seats, room_layouts = allocate_seats(enrolled, rooms, room_configs)
-            match = next(((r, b) for erp, r, b in seats if erp == request.form['erp']), None)
+        exam_type = request.form['exam_type'].strip()
+        semester = request.form['semester'].strip()
+        year = request.form['year'].strip()
+        branch = request.form['branch'].strip()
+        erp_q = request.form['erp'].strip()
+        c = db()
+        exam = c.execute(
+            'SELECT * FROM exams WHERE exam_type=? AND semester=? AND year=? AND branch=? ORDER BY id DESC',
+            (exam_type, semester, year, branch)
+        ).fetchall()
+        matched_exam = None
+        seat_side = 'Single'
+        for row in exam:
+            enrolled_a = [e.strip() for e in row['enrollments'].split(',') if e.strip()]
+            if erp_q in enrolled_a:
+                matched_exam = row
+                seat_side = 'Left' if ('seats_per_bench' in row.keys() and row['seats_per_bench'] == 2) else 'Single'
+                break
+        if not matched_exam:
+            exams_b = c.execute(
+                'SELECT * FROM exams WHERE seats_per_bench=2 AND exam_type=? AND semester_b=? AND year_b=? AND branch_b=? ORDER BY id DESC',
+                (exam_type, semester, year, branch)
+            ).fetchall()
+            for row in exams_b:
+                enrolled_b = [e.strip() for e in (row['enrollments_b'] or '').split(',') if e.strip()]
+                if erp_q in enrolled_b:
+                    matched_exam = row
+                    seat_side = 'Right'
+                    break
+        if matched_exam:
+            seats_per_bench = matched_exam['seats_per_bench'] if 'seats_per_bench' in matched_exam.keys() and matched_exam['seats_per_bench'] == 2 else 1
+            rooms = [room.strip() for room in matched_exam['classes'].split(',') if room.strip()]
+            room_configs = get_room_configs(matched_exam, rooms)
+            enrolled_a = [e.strip() for e in matched_exam['enrollments'].split(',') if e.strip()]
+            seats_a, layouts_a = allocate_seats(enrolled_a, rooms, room_configs)
+            layouts_b = {r: [] for r in rooms}
+            if seats_per_bench == 2:
+                enrolled_b = [e.strip() for e in (matched_exam['enrollments_b'] or '').split(',') if e.strip()]
+                seats_b, layouts_b = allocate_seats(enrolled_b, rooms, room_configs)
+            target_seats = seats_b if seat_side == 'Right' else seats_a
+            match = next(((r, b) for erp, r, b in target_seats if erp == erp_q), None)
             if match:
                 room, bench = match
                 cfg = room_configs.get(room, {'capacity': MAX_CLASSROOM_SEATS, 'lines': default_lines(MAX_CLASSROOM_SEATS)})
-                room_seats = room_layouts.get(room, [])
-                occupied_count = len(room_seats)
-                total_benches = min(cfg['capacity'], MAX_CLASSROOM_SEATS)
-                zigzag_lines = build_zigzag_lines(room_seats, cfg['lines'])
-                result={'found':True,'exam':exam,'erp':request.form['erp'],'bench':bench,'room':room,'occupied_count':occupied_count,'total_benches':total_benches,'lines':cfg['lines'],'zigzag_lines':zigzag_lines}
+                room_seats_a = layouts_a.get(room, [])
+                room_seats_b = layouts_b.get(room, []) if seats_per_bench == 2 else None
+                zigzag_lines = build_zigzag_lines(room_seats_a, cfg['lines'], room_seats_b)
+                result={
+                    'found':True,'exam':matched_exam,'erp':erp_q,'bench':bench,'room':room,
+                    'seat_side':seat_side,'seats_per_bench':seats_per_bench,
+                    'branch': branch, 'semester': semester, 'year': year,
+                    'zigzag_lines':zigzag_lines
+                }
             else:
                 result={'found':False}
-        else: result={'found':False}
+        else:
+            result={'found':False}
     return render_template('studexam.html', result=result)
 
 @app.route('/student/marks')

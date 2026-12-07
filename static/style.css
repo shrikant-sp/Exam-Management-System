@@ -201,6 +201,7 @@ body.auth-page .navbar {
 }
 
 .landing-page .landing-card {
+    width: min(560px, 100%);
     text-align: center;
 }
 
@@ -217,9 +218,10 @@ body.auth-page .navbar {
     margin: 0 0 28px;
     text-transform: uppercase;
     color: var(--navy);
-    font-size: clamp(22px, 3vw, 28px);
+    font-size: clamp(16px, 3.8vw, 26px);
     line-height: 1.3;
-    letter-spacing: 0.3px;
+    letter-spacing: 0.2px;
+    white-space: nowrap;
 }
 
 .landing-actions {
@@ -943,6 +945,11 @@ summary {
         break-inside: avoid;
         page-break-inside: avoid;
     }
+
+    .page-break-print {
+        break-before: page;
+        page-break-before: always;
+    }
 }
 
 /* =========================
@@ -1460,6 +1467,83 @@ summary {
     background: transparent;
     color: #cbd5e1;
     border: 1px dashed #e2e8f0;
+}
+
+.exam-class-block {
+    margin: 20px 0;
+    padding: 18px 20px;
+    border: 1px solid #dbe3f0;
+    border-radius: 14px;
+    background: #f8fafe;
+}
+
+.exam-class-block h2 {
+    margin: 0 0 8px;
+    font-size: 18px;
+}
+
+.bench-seat-pair {
+    padding: 8px 6px;
+    background: var(--white);
+    border: 1px solid #cbd5e1;
+    gap: 5px;
+}
+
+.bench-seat-pair.is-yours-card {
+    border: 2px solid #059669;
+    box-shadow: 0 4px 12px rgba(16, 185, 129, 0.22);
+}
+
+.bench-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    width: 100%;
+}
+
+.bench-half {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 4px 3px;
+    border-radius: 6px;
+    font-size: 11px;
+    line-height: 1.2;
+}
+
+.bench-half small {
+    font-size: 9.5px;
+    font-weight: 700;
+    opacity: 0.75;
+}
+
+.bench-half span {
+    font-weight: 700;
+    word-break: break-all;
+}
+
+.bench-half-a {
+    background: #e6efff;
+    color: #1e3a8a;
+    border: 1px solid #bfdbfe;
+}
+
+.bench-half-b {
+    background: #fef3c7;
+    color: #92400e;
+    border: 1px solid #fde68a;
+}
+
+.bench-half.is-yours {
+    background: #10b981;
+    color: var(--white);
+    border: 1px solid #047857;
+}
+
+.bench-half.is-empty {
+    background: #f8fafc;
+    color: #94a3b8;
+    border: 1px dashed #cbd5e1;
 }
 
 .zigzag-wrap {

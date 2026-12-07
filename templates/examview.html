@@ -4,51 +4,73 @@
 
 <h1>{{ exam.exam_type }} — Seating Plan</h1>
 
-<p class="muted">
-    {{ exam.branch }}
-    · Semester {{ exam.semester }}
-    · {{ exam.year }}
-</p>
+<div class="seating-class-section">
+    <h2>
+        {{ exam.branch }} — Semester {{ exam.semester }} · {{ exam.year }}
+        {% if seats_per_bench == 2 %}
+            <span class="tag">Class A · Left Seat</span>
+        {% endif %}
+    </h2>
 
-<div class="table-wrap">
-
-
-<table class="responsive-table">
-
-    <thead>
-        <tr>
-            <th>Enrollment No.</th>
-            <th>Classroom</th>
-            <th>Bench No.</th>
-        </tr>
-    </thead>
-
-    <tbody>
-
-        {% for erp, room, bench in seats %}
-
-        <tr>
-            <td data-label="Enrollment No.">{{ erp }}</td>
-            <td data-label="Classroom">{{ room }}</td>
-            <td data-label="Bench No.">{{ bench }}</td>
-        </tr>
-
-        {% else %}
-
-        <tr>
-            <td colspan="3" class="empty-row">
-                No seats have been allocated yet.
-            </td>
-        </tr>
-
-        {% endfor %}
-
-    </tbody>
-
-</table>
-
-
+    <div class="table-wrap">
+    <table class="responsive-table">
+        <thead>
+            <tr>
+                <th>Enrollment No.</th>
+                <th>Classroom</th>
+                <th>Bench No.</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for erp, room, bench in seats_a %}
+            <tr>
+                <td data-label="Enrollment No.">{{ erp }}</td>
+                <td data-label="Classroom">{{ room }}</td>
+                <td data-label="Bench No.">{{ bench }}</td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="3" class="empty-row">No seats have been allocated yet.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div>
 </div>
+
+{% if seats_per_bench == 2 %}
+<div class="seating-class-section page-break-print">
+    <h2>
+        {{ exam.branch_b }} — Semester {{ exam.semester_b }} · {{ exam.year_b }}
+        <span class="tag">Class B · Right Seat</span>
+    </h2>
+
+    <div class="table-wrap">
+    <table class="responsive-table">
+        <thead>
+            <tr>
+                <th>Enrollment No.</th>
+                <th>Classroom</th>
+                <th>Bench No.</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for erp, room, bench in seats_b %}
+            <tr>
+                <td data-label="Enrollment No.">{{ erp }}</td>
+                <td data-label="Classroom">{{ room }}</td>
+                <td data-label="Bench No.">{{ bench }}</td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="3" class="empty-row">No seats have been allocated for Class B yet.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div>
+</div>
+{% endif %}
 
 <div class="form-actions">
     <button type="button" onclick="window.print()">Print / Save PDF</button>
@@ -56,18 +78,25 @@
 </div>
 
 {% if room_layouts %}
-<section class="classroom-layout-section">
+<section class="classroom-layout-section page-break-print">
     <h2>Classroom Layout</h2>
-    <p class="muted">Visual bench arrangement per assigned classroom.</p>
+    <p class="muted">
+        Visual 4-row zigzag bench arrangement{% if seats_per_bench == 2 %} — Left ({{ exam.branch }}) &amp; Right ({{ exam.branch_b }}){% endif %}.
+    </p>
 
     <div class="classroom-rooms">
         {% for room, room_seats in room_layouts.items() %}
         {% set cfg = room_configs.get(room, {'capacity': 30, 'lines': [8, 8, 7, 7]}) %}
         {% set lines = zigzag_layouts.get(room, []) %}
+        {% set room_seats_b = layouts_b.get(room, []) if layouts_b else [] %}
         <div class="classroom-box">
             <div class="classroom-box-head">
                 <h3>Classroom {{ room }}</h3>
-                <span class="tag">{{ room_seats|length }} / {{ cfg.capacity }} Students · 4 Rows (Zigzag)</span>
+                {% if seats_per_bench == 2 %}
+                    <span class="tag">L: {{ room_seats|length }} · R: {{ room_seats_b|length }} / {{ cfg.capacity }} Benches</span>
+                {% else %}
+                    <span class="tag">{{ room_seats|length }} / {{ cfg.capacity }} Students · 4 Rows (Zigzag)</span>
+                {% endif %}
             </div>
             <div class="classroom-board">Front of Room · Blackboard / Invigilator Desk</div>
             <div class="zigzag-wrap">
@@ -81,16 +110,32 @@
                             <div class="bench-seat is-empty"><span class="bench-label">No benches</span></div>
                         {% else %}
                             {% for slot in line.slots %}
-                                {% if slot.erp %}
-                                    <div class="bench-seat is-occupied">
+                                {% if seats_per_bench == 2 %}
+                                    <div class="bench-seat bench-seat-pair">
                                         <span class="bench-num">Bench {{ slot.bench }}</span>
-                                        <span class="bench-label">{{ slot.erp }}</span>
+                                        <div class="bench-pair">
+                                            <div class="bench-half {{ 'bench-half-a' if slot.erp else 'is-empty' }}">
+                                                <small>L</small>
+                                                <span>{{ slot.erp or '—' }}</span>
+                                            </div>
+                                            <div class="bench-half {{ 'bench-half-b' if slot.erp_b else 'is-empty' }}">
+                                                <small>R</small>
+                                                <span>{{ slot.erp_b or '—' }}</span>
+                                            </div>
+                                        </div>
                                     </div>
                                 {% else %}
-                                    <div class="bench-seat is-empty">
-                                        <span class="bench-num">Bench {{ slot.bench }}</span>
-                                        <span class="bench-label">Empty</span>
-                                    </div>
+                                    {% if slot.erp %}
+                                        <div class="bench-seat is-occupied">
+                                            <span class="bench-num">Bench {{ slot.bench }}</span>
+                                            <span class="bench-label">{{ slot.erp }}</span>
+                                        </div>
+                                    {% else %}
+                                        <div class="bench-seat is-empty">
+                                            <span class="bench-num">Bench {{ slot.bench }}</span>
+                                            <span class="bench-label">Empty</span>
+                                        </div>
+                                    {% endif %}
                                 {% endif %}
                             {% endfor %}
                         {% endif %}

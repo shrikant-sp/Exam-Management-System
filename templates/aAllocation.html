@@ -23,10 +23,19 @@
         {% for e in exams %}
 
         <tr>
-            <td data-label="Exam Type">{{ e.exam_type }}</td>
-            <td data-label="Semester">{{ e.semester }}</td>
+            <td data-label="Exam Type">
+                {{ e.exam_type }}
+                {% if e.seats_per_bench == 2 %}
+                    <span class="tag">2 / bench</span>
+                {% endif %}
+            </td>
+            <td data-label="Semester">
+                {{ e.semester }}{% if e.seats_per_bench == 2 and e.semester_b %} / {{ e.semester_b }}{% endif %}
+            </td>
             <td data-label="Year">{{ e.year }}</td>
-            <td data-label="Branch">{{ e.branch }}</td>
+            <td data-label="Branch">
+                {{ e.branch }}{% if e.seats_per_bench == 2 and e.branch_b %} + {{ e.branch_b }}{% endif %}
+            </td>
             <td data-label="Classes">{{ e.classes }}</td>
 
             <td class="actions" data-label="Actions">

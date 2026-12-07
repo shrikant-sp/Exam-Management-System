@@ -1,14 +1,45 @@
 {% extends 'base.html' %}
 {% block content %}
 <h1>Arrange an Exam</h1>
-<p class="muted">Select the classrooms you want to use for this exam (maximum 30 students per classroom).</p>
+<p class="muted">Choose 1 student per bench (single class) or 2 students per bench (two different classes sharing benches).</p>
+
 <form method="post">
     <div class="grid">
-        <div><label for="exam_type">Exam Type</label><input id="exam_type" name="exam_type" placeholder="e.g. End Semester" required></div>
-        <div><label for="semester">Semester</label><input id="semester" name="semester" required></div>
-        <div><label for="year">Year</label><input id="year" name="year" required></div>
-        <div><label for="branch">Branch</label><input id="branch" name="branch" required></div>
+        <div>
+            <label for="exam_type">Exam Type</label>
+            <input id="exam_type" name="exam_type" placeholder="e.g. End Semester" required>
+        </div>
+        <div>
+            <label for="seats_per_bench">Seating Mode</label>
+            <select id="seats_per_bench" name="seats_per_bench">
+                <option value="1" selected>1 Student per Bench (Single Class)</option>
+                <option value="2">2 Students per Bench (Two Different Classes)</option>
+            </select>
+        </div>
     </div>
+
+    <div class="exam-class-block">
+        <h2 id="class-a-heading">Class Details</h2>
+        <div class="grid">
+            <div><label for="semester">Semester</label><input id="semester" name="semester" required></div>
+            <div><label for="year">Year</label><input id="year" name="year" required></div>
+            <div><label for="branch">Branch / Class</label><input id="branch" name="branch" required></div>
+        </div>
+        <label for="enrollments">Student Roll / Enrollment Numbers</label>
+        <textarea id="enrollments" name="enrollments" rows="4" placeholder="One roll/ERP number per line or comma-separated" required></textarea>
+    </div>
+
+    <div class="exam-class-block" id="class-b-block" style="display: none;">
+        <h2>Class B — Right Seat (Different Paper)</h2>
+        <div class="grid">
+            <div><label for="semester_b">Semester (Class B)</label><input id="semester_b" name="semester_b"></div>
+            <div><label for="year_b">Year (Class B)</label><input id="year_b" name="year_b"></div>
+            <div><label for="branch_b">Branch / Class (Class B)</label><input id="branch_b" name="branch_b"></div>
+        </div>
+        <label for="enrollments_b">Class B Roll / Enrollment Numbers</label>
+        <textarea id="enrollments_b" name="enrollments_b" rows="4" placeholder="One roll/ERP number per line or comma-separated"></textarea>
+    </div>
+
     <label>Choose Classrooms for This Exam</label>
     {% if rooms %}
         <div class="class-picker">
@@ -18,7 +49,7 @@
                     <input type="checkbox" name="classes" value="{{ room.room_no }}" data-cap="{{ cap }}">
                     <span>
                         <b>Classroom {{ room.room_no }}</b>
-                        <small>Floor {{ room.floor_no }} · {{ cap }} seats ({{ room.lines|join('·') }})</small>
+                        <small>Floor {{ room.floor_no }} · {{ cap }} benches ({{ room.lines|join('·') }})</small>
                     </span>
                 </label>
             {% endfor %}
@@ -27,32 +58,62 @@
     {% else %}
         <p class="muted">No classrooms are available. Add classrooms in Classroom Setup first.</p>
     {% endif %}
-    <label for="enrollments">Student Enrollment Numbers</label>
-    <textarea id="enrollments" name="enrollments" rows="5" placeholder="One ERP number per line or comma-separated" required></textarea>
+
     <button type="submit">Create Exam &amp; Allocate Seats</button>
 </form>
 
 <script>
 (function () {
+    var modeSelect = document.getElementById('seats_per_bench');
+    var classAHeading = document.getElementById('class-a-heading');
+    var classBBlock = document.getElementById('class-b-block');
+    var classBFields = ['semester_b', 'year_b', 'branch_b', 'enrollments_b'].map(function (id) {
+        return document.getElementById(id);
+    });
     var checkboxes = document.querySelectorAll('.class-picker input[type="checkbox"]');
-    var textarea = document.getElementById('enrollments');
+    var textareaA = document.getElementById('enrollments');
+    var textareaB = document.getElementById('enrollments_b');
     var statusEl = document.getElementById('capacity-status');
-    if (!statusEl || !textarea) return;
 
-    function updateStatus() {
-        var totalCap = 0;
-        checkboxes.forEach(function (cb) {
-            if (cb.checked) totalCap += parseInt(cb.getAttribute('data-cap'), 10) || 0;
-        });
-        var students = textarea.value.split(/[\n,]+/).filter(function (s) { return s.trim().length > 0; }).length;
-        statusEl.textContent = 'Selected capacity: ' + totalCap + ' seats · Students entered: ' + students;
-        statusEl.style.color = (students > totalCap && totalCap > 0) ? '#b42332' : '';
-        statusEl.style.fontWeight = (students > totalCap && totalCap > 0) ? '700' : '';
+    function countEntries(el) {
+        if (!el) return 0;
+        return el.value.split(/[\n,]+/).filter(function (s) { return s.trim().length > 0; }).length;
     }
 
-    checkboxes.forEach(function (cb) { cb.addEventListener('change', updateStatus); });
-    textarea.addEventListener('input', updateStatus);
-    updateStatus();
+    function updateModeAndStatus() {
+        var isTwo = modeSelect && modeSelect.value === '2';
+        if (classBBlock) classBBlock.style.display = isTwo ? 'block' : 'none';
+        if (classAHeading) classAHeading.textContent = isTwo ? 'Class A — Left Seat' : 'Class Details';
+        classBFields.forEach(function (f) {
+            if (f) f.required = isTwo;
+        });
+
+        if (!statusEl) return;
+        var benches = 0;
+        checkboxes.forEach(function (cb) {
+            if (cb.checked) benches += parseInt(cb.getAttribute('data-cap'), 10) || 0;
+        });
+        var countA = countEntries(textareaA);
+        var countB = countEntries(textareaB);
+
+        if (isTwo) {
+            var over = benches > 0 && (countA > benches || countB > benches);
+            statusEl.textContent = 'Selected benches: ' + benches + ' (max ' + (benches * 2) + ' students) · Class A: ' + countA + '/' + benches + ' · Class B: ' + countB + '/' + benches;
+            statusEl.style.color = over ? '#b42332' : '';
+            statusEl.style.fontWeight = over ? '700' : '';
+        } else {
+            var overSingle = benches > 0 && countA > benches;
+            statusEl.textContent = 'Selected benches: ' + benches + ' · Students entered: ' + countA;
+            statusEl.style.color = overSingle ? '#b42332' : '';
+            statusEl.style.fontWeight = overSingle ? '700' : '';
+        }
+    }
+
+    if (modeSelect) modeSelect.addEventListener('change', updateModeAndStatus);
+    checkboxes.forEach(function (cb) { cb.addEventListener('change', updateModeAndStatus); });
+    if (textareaA) textareaA.addEventListener('input', updateModeAndStatus);
+    if (textareaB) textareaB.addEventListener('input', updateModeAndStatus);
+    updateModeAndStatus();
 })();
 </script>
 {% endblock %}
