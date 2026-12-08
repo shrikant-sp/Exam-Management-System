@@ -1,6 +1,6 @@
 # Exam Management Portal
 
-A responsive **Flask + SQLite** web application for managing college examinations, classroom seating layouts, student records, and class test marks across **laptop and mobile** devices.
+A responsive **Flask + SQLite** web application for managing college examinations, classroom seating layouts, student records, attendance sheets, and class test marks across **laptop and mobile** devices.
 
 ---
 
@@ -14,25 +14,29 @@ A responsive **Flask + SQLite** web application for managing college examination
   - Configure classrooms by floor with a strict maximum capacity of **30 benches per classroom**.
   - Customize the number of benches in each of the **4 fixed rows** per classroom with a live visual preview.
 - **Exam Arrangement & Zigzag (Snake Pattern) Seat Allocation:**
+  - Supports **Exam Date**, **Exam Time**, and **Subject** (for both Class A and Class B).
   - Supports two seating modes:
     - **1 Student per Bench (Single Class):** Seats up to 30 students per classroom.
     - **2 Students per Bench (Two Different Classes / Papers):** Pairs **Class A (Left Seat)** and **Class B (Right Seat)** on the same bench so students taking the same paper never share a bench.
-  - Roll numbers are sorted in continuous ascending order and allocated sequentially across classrooms in a **4-row vertical zigzag pattern**:
+  - Roll / Enrollment numbers can be entered directly or loaded from a `.csv` / `.txt` file, sorted in continuous ascending order, and allocated sequentially across classrooms in a **4-row vertical zigzag pattern**:
     - **Row 1 (↓):** Front to Back
     - **Row 2 (↑):** Back to Front
     - **Row 3 (↓):** Front to Back
     - **Row 4 (↑):** Back to Front
-- **Exam Allocations & Separate Printable PDF Seating Plans:**
+- **Exam Allocations, Printable Attendance Sheet & CSV Export:**
   - View, edit, or delete exam allocations (deleting an exam restores its classrooms back to **Classroom Setup** and **Choose Classrooms for This Exam**).
-  - Print / Save PDF seating plans with **separate, unmixed seating tables** for Class A and Class B, plus print-optimized CSS preserving the 4-row classroom layout.
+  - Print / Save PDF seating plans with **separate, unmixed seating & attendance tables** for Class A and Class B (including **Student Name** and **Signature** columns) and the 4-row classroom layout.
+  - Export seating plans to **CSV** (`/admin/allocation/<id>/export`).
 - **Student Records & Class Test Marks:**
-  - Add, search, edit, and delete student accounts, review student-submitted profile updates, and enter/edit subject-wise class test marks.
+  - Store **ERP No.** (for login), **Enrollment No.**, and **Roll No.** (for exam seating), along with course, year, caste, mobile, and email.
+  - Add, search, edit, delete, and **bulk-import students via CSV** (`/admin/students/import`), and approve/reject student-submitted profile update requests.
+  - Manage subject-wise class test marks **out of 30** with **Pass / Fail** status and export all marks to **CSV** (`/admin/marks/export`).
 
 ### Student Portal
-- **OTP-Verified Login:** Secure login using Student ERP number, password, and 90-second email OTP with resend support.
-- **Student Dashboard:** Clean, responsive profile overview with quick access to exam allocations and marks.
-- **Exam Seat Lookup & Visual Layout:** Search exam seating by exam details and ERP number (supporting both 1-per-bench and 2-per-bench Left/Right seat lookups), displaying the 4-row classroom layout with the student's bench and seat side highlighted.
-- **Class Test Marks:** View published subject-wise test scores.
+- **OTP-Verified Login:** Secure login using **Student ERP No.**, password, and 90-second email OTP with resend support.
+- **Student Dashboard & Profile Updates:** Clean, responsive profile overview displaying ERP, Enrollment No., Roll No., academic/contact details, and a **Request Profile Update** form for admin approval.
+- **Automatic Exam Seat List & Visual Layout:** Automatically displays all exams matched to the student's **Enrollment No. / Roll No.** (plus a manual lookup option), showing Exam Date, Time, Subject, Classroom, Bench No., Seat Side (`Left` / `Right`), and the 4-row classroom layout with their seat highlighted.
+- **Class Test Marks:** View published subject-wise test scores out of **30** with **Pass / Fail** status badges.
 
 ---
 
@@ -45,7 +49,7 @@ A responsive **Flask + SQLite** web application for managing college examination
 ## Project Structure
 
 ```text
-├── app.py                    # Flask application, routes, .env loader & seating logic
+├── app.py                    # Flask application, routes, .env loader, CSV & seating logic
 ├── requirements.txt          # Python dependencies
 ├── .gitignore                # Ignores .env and Python cache files
 ├── static/
@@ -54,16 +58,16 @@ A responsive **Flask + SQLite** web application for managing college examination
 └── templates/
     ├── base.html             # Shared layout & responsive navigation bar
     ├── index.html            # Portal landing page
-    ├── adashboard.html       # Arrange an Exam (1 or 2 students per bench)
-    ├── aAllocation.html      # Exam Allocations list
+    ├── adashboard.html       # Arrange an Exam (1 or 2 per bench, schedule, CSV loader)
+    ├── aAllocation.html      # Exam Allocations list & CSV export
     ├── aclassroom.html       # Classroom Setup
     ├── classroom_layout.html # 4-row classroom bench designer
-    ├── examview.html         # Separate printable seating plans & 4-row layout
-    ├── studentinfo.html      # Student records & update approvals
-    ├── adminmarks.html       # Marks management
-    ├── studdashboard.html    # Student dashboard
-    ├── studexam.html         # Student exam seat lookup & visual layout
-    ├── studmarks.html        # Student marks view
+    ├── examview.html         # Separate printable attendance/seating plans & 4-row layout
+    ├── studentinfo.html      # Student records, CSV import & update approvals
+    ├── adminmarks.html       # Marks management & CSV export
+    ├── studdashboard.html    # Student dashboard & profile update request
+    ├── studexam.html         # Automatic student exam list & 4-row visual layout
+    ├── studmarks.html        # Student marks view (out of 30, Pass/Fail)
     └── ...                   # Auth, OTP (with 90s timer & resend), and edit templates
 ```
 
