@@ -1,7 +1,7 @@
-from flask import Flask, flash, g, redirect, render_template, request, session, url_for
+from flask import Flask, Response, flash, g, redirect, render_template, request, session, url_for
 from flask_mail import Mail, Message
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
-import json, os, secrets, smtplib, sqlite3
+import csv, io, json, os, secrets, smtplib, sqlite3
 from datetime import datetime
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
@@ -114,12 +114,17 @@ def init_db():
         c = db()
         c.executescript('''
         CREATE TABLE IF NOT EXISTS admins (id INTEGER PRIMARY KEY, name TEXT NOT NULL, erp TEXT UNIQUE NOT NULL, email TEXT UNIQUE NOT NULL, phone TEXT, password TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS students (id INTEGER PRIMARY KEY, name TEXT NOT NULL, current_year TEXT, admission_year TEXT, caste TEXT, erp TEXT UNIQUE NOT NULL, course TEXT, mobile TEXT, email TEXT, password TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS students (id INTEGER PRIMARY KEY, name TEXT NOT NULL, current_year TEXT, admission_year TEXT, caste TEXT, erp TEXT UNIQUE NOT NULL, enrollment_no TEXT, roll_no TEXT, course TEXT, mobile TEXT, email TEXT, password TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS student_updates (id INTEGER PRIMARY KEY, student_id INTEGER NOT NULL, data TEXT NOT NULL, submitted_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'Pending');
         CREATE TABLE IF NOT EXISTS classrooms (id INTEGER PRIMARY KEY, floor_no INTEGER NOT NULL, room_no TEXT NOT NULL, capacity INTEGER NOT NULL DEFAULT 30, columns INTEGER NOT NULL DEFAULT 4, line_counts TEXT, in_setup INTEGER NOT NULL DEFAULT 1, allocated INTEGER NOT NULL DEFAULT 0);
-        CREATE TABLE IF NOT EXISTS exams (id INTEGER PRIMARY KEY, exam_type TEXT NOT NULL, semester TEXT NOT NULL, year TEXT NOT NULL, branch TEXT NOT NULL, classes TEXT NOT NULL, enrollments TEXT NOT NULL, room_configs TEXT, seats_per_bench INTEGER NOT NULL DEFAULT 1, semester_b TEXT, year_b TEXT, branch_b TEXT, enrollments_b TEXT, created_at TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS marks (id INTEGER PRIMARY KEY, student_id INTEGER NOT NULL, subject TEXT NOT NULL, test_no TEXT NOT NULL, marks TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS exams (id INTEGER PRIMARY KEY, exam_type TEXT NOT NULL, semester TEXT NOT NULL, year TEXT NOT NULL, branch TEXT NOT NULL, classes TEXT NOT NULL, enrollments TEXT NOT NULL, room_configs TEXT, seats_per_bench INTEGER NOT NULL DEFAULT 1, semester_b TEXT, year_b TEXT, branch_b TEXT, enrollments_b TEXT, exam_date TEXT, exam_time TEXT, subject TEXT, subject_b TEXT, created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS marks (id INTEGER PRIMARY KEY, student_id INTEGER NOT NULL, subject TEXT NOT NULL, test_no TEXT NOT NULL, marks TEXT NOT NULL, max_marks TEXT NOT NULL DEFAULT '30');
         ''')
+        stud_cols = {r['name'] for r in c.execute('PRAGMA table_info(students)').fetchall()}
+        if 'enrollment_no' not in stud_cols:
+            c.execute('ALTER TABLE students ADD COLUMN enrollment_no TEXT')
+        if 'roll_no' not in stud_cols:
+            c.execute('ALTER TABLE students ADD COLUMN roll_no TEXT')
         room_cols = {r['name'] for r in c.execute('PRAGMA table_info(classrooms)').fetchall()}
         if 'columns' not in room_cols:
             c.execute('ALTER TABLE classrooms ADD COLUMN columns INTEGER NOT NULL DEFAULT 4')
@@ -134,9 +139,12 @@ def init_db():
             c.execute('ALTER TABLE exams ADD COLUMN room_configs TEXT')
         if 'seats_per_bench' not in exam_cols:
             c.execute('ALTER TABLE exams ADD COLUMN seats_per_bench INTEGER NOT NULL DEFAULT 1')
-        for col in ('semester_b', 'year_b', 'branch_b', 'enrollments_b'):
+        for col in ('semester_b', 'year_b', 'branch_b', 'enrollments_b', 'exam_date', 'exam_time', 'subject', 'subject_b'):
             if col not in exam_cols:
                 c.execute(f'ALTER TABLE exams ADD COLUMN {col} TEXT')
+        mark_cols = {r['name'] for r in c.execute('PRAGMA table_info(marks)').fetchall()}
+        if 'max_marks' not in mark_cols:
+            c.execute("ALTER TABLE marks ADD COLUMN max_marks TEXT NOT NULL DEFAULT '30'")
         c.commit()
 
 def get_room_configs(exam, rooms):
@@ -337,8 +345,8 @@ def adashboard():
             flash(f'Too many Class B students ({len(student_list_b)}) for the selected benches (max {total_capacity} benches; max {MAX_CLASSROOM_SEATS} per classroom).', 'error')
             return render_template('adashboard.html', rooms=rooms)
         c.execute(
-            'INSERT INTO exams(exam_type,semester,year,branch,classes,enrollments,room_configs,seats_per_bench,semester_b,year_b,branch_b,enrollments_b,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
-            (request.form['exam_type'],request.form['semester'],request.form['year'],request.form['branch'],classes,enrollments,json.dumps(room_configs),seats_per_bench,semester_b,year_b,branch_b,enrollments_b,datetime.now().isoformat())
+            'INSERT INTO exams(exam_type,semester,year,branch,classes,enrollments,room_configs,seats_per_bench,semester_b,year_b,branch_b,enrollments_b,exam_date,exam_time,subject,subject_b,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+            (request.form['exam_type'],request.form['semester'],request.form['year'],request.form['branch'],classes,enrollments,json.dumps(room_configs),seats_per_bench,semester_b,year_b,branch_b,enrollments_b,request.form.get('exam_date','').strip(),request.form.get('exam_time','').strip(),request.form.get('subject','').strip(),request.form.get('subject_b','').strip(),datetime.now().isoformat())
         )
         c.execute(f'UPDATE classrooms SET allocated=1, in_setup=0 WHERE room_no IN ({placeholders})', selected_classes)
         c.commit(); flash('Exam created. The selected classrooms have been removed from Classroom Setup.', 'success'); return redirect(url_for('allocation'))
@@ -401,33 +409,80 @@ def edit_exam(exam_id):
                 return render_template('editexam.html', exam=exam)
             enrollments_b = ','.join(student_list_b)
             c.execute(
-                'UPDATE exams SET exam_type=?,semester=?,year=?,branch=?,enrollments=?,semester_b=?,year_b=?,branch_b=?,enrollments_b=? WHERE id=?',
-                (request.form['exam_type'],request.form['semester'],request.form['year'],request.form['branch'],enrollments,request.form.get('semester_b','').strip(),request.form.get('year_b','').strip(),request.form.get('branch_b','').strip(),enrollments_b,exam_id)
+                'UPDATE exams SET exam_type=?,semester=?,year=?,branch=?,enrollments=?,semester_b=?,year_b=?,branch_b=?,enrollments_b=?,exam_date=?,exam_time=?,subject=?,subject_b=? WHERE id=?',
+                (request.form['exam_type'],request.form['semester'],request.form['year'],request.form['branch'],enrollments,request.form.get('semester_b','').strip(),request.form.get('year_b','').strip(),request.form.get('branch_b','').strip(),enrollments_b,request.form.get('exam_date','').strip(),request.form.get('exam_time','').strip(),request.form.get('subject','').strip(),request.form.get('subject_b','').strip(),exam_id)
             )
         else:
-            c.execute('UPDATE exams SET exam_type=?,semester=?,year=?,branch=?,enrollments=? WHERE id=?', (request.form['exam_type'],request.form['semester'],request.form['year'],request.form['branch'],enrollments,exam_id))
+            c.execute(
+                'UPDATE exams SET exam_type=?,semester=?,year=?,branch=?,enrollments=?,exam_date=?,exam_time=?,subject=? WHERE id=?',
+                (request.form['exam_type'],request.form['semester'],request.form['year'],request.form['branch'],enrollments,request.form.get('exam_date','').strip(),request.form.get('exam_time','').strip(),request.form.get('subject','').strip(),exam_id)
+            )
         c.commit(); flash('Allocation updated.', 'success'); return redirect(url_for('allocation'))
     return render_template('editexam.html', exam=exam)
+
+def get_student_name_map(conn):
+    mapping = {}
+    for row in conn.execute('SELECT erp, enrollment_no, roll_no, name FROM students').fetchall():
+        for key in (row['erp'], row['enrollment_no'], row['roll_no']):
+            if key and key.strip():
+                mapping[key.strip()] = row['name']
+    return mapping
+
+def get_student_exam_ids(student):
+    ids = []
+    for col in ('enrollment_no', 'roll_no', 'erp'):
+        val = student[col] if col in student.keys() else ''
+        if val and val.strip() and val.strip() not in ids:
+            ids.append(val.strip())
+    return ids
 
 @app.route('/admin/allocation/<int:exam_id>/view')
 def view_exam(exam_id):
     if not admin_required(): return redirect(url_for('adminlogin'))
-    exam=db().execute('SELECT * FROM exams WHERE id=?',(exam_id,)).fetchone()
+    c = db()
+    exam = c.execute('SELECT * FROM exams WHERE id=?', (exam_id,)).fetchone()
     if not exam: return redirect(url_for('allocation'))
     seats_per_bench = exam['seats_per_bench'] if 'seats_per_bench' in exam.keys() and exam['seats_per_bench'] == 2 else 1
     students = [s.strip() for s in exam['enrollments'].split(',') if s.strip()]; rooms = [room.strip() for room in exam['classes'].split(',') if room.strip()]
     room_configs = get_room_configs(exam, rooms)
-    seats_a, layouts_a = allocate_seats(students, rooms, room_configs)
+    name_map = get_student_name_map(c)
+    raw_seats_a, layouts_a = allocate_seats(students, rooms, room_configs)
+    seats_a = [(erp, name_map.get(erp, '—'), room, bench) for erp, room, bench in raw_seats_a]
     seats_b = []
     layouts_b = {r: [] for r in rooms}
     if seats_per_bench == 2:
         students_b = [s.strip() for s in (exam['enrollments_b'] or '').split(',') if s.strip()]
-        seats_b, layouts_b = allocate_seats(students_b, rooms, room_configs)
+        raw_seats_b, layouts_b = allocate_seats(students_b, rooms, room_configs)
+        seats_b = [(erp, name_map.get(erp, '—'), room, bench) for erp, room, bench in raw_seats_b]
     zigzag_layouts = {
         r: build_zigzag_lines(layouts_a[r], room_configs[r]['lines'], layouts_b[r] if seats_per_bench == 2 else None)
         for r in rooms
     }
     return render_template('examview.html', exam=exam, seats_a=seats_a, seats_b=seats_b, room_layouts=layouts_a, layouts_b=layouts_b, room_configs=room_configs, zigzag_layouts=zigzag_layouts, seats_per_bench=seats_per_bench)
+
+@app.route('/admin/allocation/<int:exam_id>/export')
+def export_exam_csv(exam_id):
+    if not admin_required(): return redirect(url_for('adminlogin'))
+    c = db()
+    exam = c.execute('SELECT * FROM exams WHERE id=?', (exam_id,)).fetchone()
+    if not exam: return redirect(url_for('allocation'))
+    seats_per_bench = exam['seats_per_bench'] if 'seats_per_bench' in exam.keys() and exam['seats_per_bench'] == 2 else 1
+    students = [s.strip() for s in exam['enrollments'].split(',') if s.strip()]
+    rooms = [room.strip() for room in exam['classes'].split(',') if room.strip()]
+    room_configs = get_room_configs(exam, rooms)
+    name_map = get_student_name_map(c)
+    seats_a, _ = allocate_seats(students, rooms, room_configs)
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(['Class', 'Branch', 'Subject', 'Enrollment No', 'Student Name', 'Seat Side', 'Classroom', 'Bench No'])
+    for erp, room, bench in seats_a:
+        writer.writerow(['Class A', exam['branch'], exam['subject'] or '', erp, name_map.get(erp, ''), 'Left' if seats_per_bench == 2 else 'Single', room, bench])
+    if seats_per_bench == 2:
+        students_b = [s.strip() for s in (exam['enrollments_b'] or '').split(',') if s.strip()]
+        seats_b, _ = allocate_seats(students_b, rooms, room_configs)
+        for erp, room, bench in seats_b:
+            writer.writerow(['Class B', exam['branch_b'] or '', exam['subject_b'] or '', erp, name_map.get(erp, ''), 'Right', room, bench])
+    return Response(out.getvalue(), mimetype='text/csv', headers={'Content-Disposition': f'attachment; filename=exam_{exam_id}_seating.csv'})
 
 @app.route('/admin/classroom', methods=['GET','POST'])
 def classroom():
@@ -493,15 +548,18 @@ def studentinfo():
     if not admin_required(): return redirect(url_for('adminlogin'))
     if request.method == 'POST':
         try:
-            db().execute('INSERT INTO students(name,current_year,admission_year,caste,erp,course,mobile,email,password) VALUES(?,?,?,?,?,?,?,?,?)', tuple(request.form[k] for k in ['name','current_year','admission_year','caste','erp','course','mobile','email','password']))
+            db().execute(
+                'INSERT INTO students(name,current_year,admission_year,caste,erp,enrollment_no,roll_no,course,mobile,email,password) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+                tuple(request.form.get(k, '').strip() for k in ['name','current_year','admission_year','caste','erp','enrollment_no','roll_no','course','mobile','email','password'])
+            )
             db().commit(); flash('Student added.', 'success')
         except sqlite3.IntegrityError: flash('That ERP number already exists.', 'error')
     query = request.args.get('q', '').strip()
     sql = 'SELECT * FROM students'
     params = []
     if query:
-        sql += ' WHERE name LIKE ? OR erp LIKE ? OR course LIKE ? OR email LIKE ?'
-        params = [f'%{query}%'] * 4
+        sql += ' WHERE name LIKE ? OR erp LIKE ? OR enrollment_no LIKE ? OR roll_no LIKE ? OR course LIKE ? OR email LIKE ?'
+        params = [f'%{query}%'] * 6
     students = db().execute(sql + ' ORDER BY name', params).fetchall()
     updates = db().execute('SELECT student_updates.*, students.name, students.erp FROM student_updates JOIN students ON students.id=student_updates.student_id WHERE student_updates.status="Pending" ORDER BY submitted_at DESC').fetchall()
     return render_template('studentinfo.html', students=students, updates=updates, query=query)
@@ -512,9 +570,9 @@ def edit_student(student_id):
     c = db(); student = c.execute('SELECT * FROM students WHERE id=?', (student_id,)).fetchone()
     if not student: return redirect(url_for('studentinfo'))
     if request.method == 'POST':
-        fields = ['name','current_year','admission_year','caste','erp','course','mobile','email']
+        fields = ['name','current_year','admission_year','caste','erp','enrollment_no','roll_no','course','mobile','email']
         try:
-            c.execute('UPDATE students SET name=?,current_year=?,admission_year=?,caste=?,erp=?,course=?,mobile=?,email=? WHERE id=?', tuple(request.form[k] for k in fields) + (student_id,))
+            c.execute('UPDATE students SET name=?,current_year=?,admission_year=?,caste=?,erp=?,enrollment_no=?,roll_no=?,course=?,mobile=?,email=? WHERE id=?', tuple(request.form.get(k, '').strip() for k in fields) + (student_id,))
             c.commit(); flash('Student information updated.', 'success'); return redirect(url_for('studentinfo'))
         except sqlite3.IntegrityError: flash('That ERP number is already in use.', 'error')
     return render_template('editstudent.html', student=student)
@@ -531,22 +589,101 @@ def handle_student_update(update_id, action):
     c = db(); update = c.execute('SELECT * FROM student_updates WHERE id=? AND status="Pending"', (update_id,)).fetchone()
     if update:
         if action == 'approve':
-            values = json.loads(update['data']); fields = ['name','current_year','admission_year','caste','course','mobile','email']
-            c.execute('UPDATE students SET name=?,current_year=?,admission_year=?,caste=?,course=?,mobile=?,email=? WHERE id=?', tuple(values[k] for k in fields) + (update['student_id'],))
+            values = json.loads(update['data']); fields = ['name','current_year','admission_year','caste','enrollment_no','roll_no','course','mobile','email']
+            c.execute('UPDATE students SET name=?,current_year=?,admission_year=?,caste=?,enrollment_no=?,roll_no=?,course=?,mobile=?,email=? WHERE id=?', tuple(values.get(k, '') for k in fields) + (update['student_id'],))
         c.execute('UPDATE student_updates SET status=? WHERE id=?', ('Approved' if action == 'approve' else 'Rejected', update_id)); c.commit()
         flash(f'Student update {"approved" if action == "approve" else "rejected"}.', 'success')
     return redirect(url_for('studentinfo'))
+
+@app.route('/admin/students/import', methods=['POST'])
+def import_students():
+    if not admin_required(): return redirect(url_for('adminlogin'))
+    file = request.files.get('csv_file')
+    if not file or not file.filename:
+        flash('Please choose a CSV file to import.', 'error')
+        return redirect(url_for('studentinfo'))
+    try:
+        text = file.read().decode('utf-8-sig')
+    except UnicodeDecodeError:
+        flash('CSV file must be UTF-8 encoded.', 'error')
+        return redirect(url_for('studentinfo'))
+    reader = csv.DictReader(io.StringIO(text))
+    if not reader.fieldnames:
+        flash('The uploaded CSV file is empty.', 'error')
+        return redirect(url_for('studentinfo'))
+    c = db()
+    added = 0
+    skipped = 0
+    for row in reader:
+        norm = {k.strip().lower(): (v or '').strip() for k, v in row.items() if k}
+        erp = norm.get('erp') or norm.get('enrollment') or norm.get('roll_no')
+        name = norm.get('name') or norm.get('full_name')
+        if not erp or not name:
+            skipped += 1
+            continue
+        try:
+            c.execute(
+                'INSERT INTO students(name,current_year,admission_year,caste,erp,enrollment_no,roll_no,course,mobile,email,password) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+                (
+                    name,
+                    norm.get('current_year', ''),
+                    norm.get('admission_year', ''),
+                    norm.get('caste', ''),
+                    erp,
+                    norm.get('enrollment_no') or norm.get('enrollment_number', ''),
+                    norm.get('roll_no') or norm.get('roll_number', ''),
+                    norm.get('course', ''),
+                    norm.get('mobile', ''),
+                    norm.get('email', ''),
+                    norm.get('password') or erp,
+                )
+            )
+            added += 1
+        except sqlite3.IntegrityError:
+            skipped += 1
+    c.commit()
+    flash(f'CSV import complete: {added} student(s) added, {skipped} skipped.', 'success' if added else 'error')
+    return redirect(url_for('studentinfo'))
+
+def format_mark_row(row):
+    d = dict(row)
+    try:
+        obtained = float(d.get('marks', 0))
+    except (TypeError, ValueError):
+        obtained = 0.0
+    try:
+        maximum = float(d.get('max_marks') or 30)
+    except (TypeError, ValueError):
+        maximum = 30.0
+    if maximum <= 0:
+        maximum = 30.0
+    d['max_marks_val'] = int(maximum) if maximum.is_integer() else maximum
+    d['passed'] = (obtained / maximum) >= 0.4
+    return d
 
 @app.route('/admin/marks')
 def adminmarks():
     if not admin_required(): return redirect(url_for('adminlogin'))
     return render_template('adminmarks.html', students=db().execute('SELECT * FROM students ORDER BY name').fetchall())
 
+@app.route('/admin/marks/export')
+def export_marks_csv():
+    if not admin_required(): return redirect(url_for('adminlogin'))
+    rows = db().execute('SELECT students.name, students.erp, students.course, marks.subject, marks.test_no, marks.marks, marks.max_marks FROM marks JOIN students ON students.id=marks.student_id ORDER BY students.name, marks.subject, marks.test_no').fetchall()
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(['Student Name', 'ERP No', 'Course', 'Subject', 'Class Test No', 'Marks Obtained', 'Max Marks', 'Status'])
+    for r in rows:
+        m = format_mark_row(r)
+        writer.writerow([r['name'], r['erp'], r['course'], r['subject'], r['test_no'], r['marks'], m['max_marks_val'], 'Pass' if m['passed'] else 'Fail'])
+    return Response(out.getvalue(), mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=student_marks.csv'})
+
 @app.route('/admin/marks/<int:student_id>', methods=['GET','POST'])
 def addmarks(student_id):
     if not admin_required(): return redirect(url_for('adminlogin'))
     if request.method == 'POST':
-        db().execute('INSERT INTO marks(student_id,subject,test_no,marks) VALUES(?,?,?,?)',(student_id,request.form['subject'],request.form['test_no'],request.form['marks'])); db().commit(); flash('Marks saved.', 'success'); return redirect(url_for('adminmarks'))
+        max_m = request.form.get('max_marks', '30').strip() or '30'
+        db().execute('INSERT INTO marks(student_id,subject,test_no,marks,max_marks) VALUES(?,?,?,?,?)',(student_id,request.form['subject'],request.form['test_no'],request.form['marks'],max_m)); db().commit(); flash('Marks saved.', 'success'); return redirect(url_for('adminmarks'))
     return render_template('addmarks.html', student=db().execute('SELECT * FROM students WHERE id=?',(student_id,)).fetchone())
 
 @app.route('/admin/marks/<int:student_id>/view')
@@ -555,7 +692,8 @@ def view_student_marks(student_id):
     c = db()
     student = c.execute('SELECT * FROM students WHERE id=?', (student_id,)).fetchone()
     if not student: return redirect(url_for('adminmarks'))
-    marks = c.execute('SELECT * FROM marks WHERE student_id=? ORDER BY id DESC', (student_id,)).fetchall()
+    raw_marks = c.execute('SELECT * FROM marks WHERE student_id=? ORDER BY id DESC', (student_id,)).fetchall()
+    marks = [format_mark_row(r) for r in raw_marks]
     return render_template('studentmarks_admin.html', student=student, marks=marks)
 
 @app.route('/admin/marks/edit/<int:mark_id>', methods=['GET', 'POST'])
@@ -564,7 +702,8 @@ def editmarks(mark_id):
     c = db(); mark = c.execute('SELECT * FROM marks WHERE id=?', (mark_id,)).fetchone()
     if not mark: return redirect(url_for('adminmarks'))
     if request.method == 'POST':
-        c.execute('UPDATE marks SET subject=?, test_no=?, marks=? WHERE id=?', (request.form['subject'], request.form['test_no'], request.form['marks'], mark_id))
+        max_m = request.form.get('max_marks', '30').strip() or '30'
+        c.execute('UPDATE marks SET subject=?, test_no=?, marks=?, max_marks=? WHERE id=?', (request.form['subject'], request.form['test_no'], request.form['marks'], max_m, mark_id))
         c.commit(); flash('Marks updated.', 'success'); return redirect(url_for('view_student_marks', student_id=mark['student_id']))
     return render_template('editmarks.html', mark=mark)
 
@@ -632,11 +771,99 @@ def resendotp():
 @app.route('/student/dashboard')
 def studdashboard():
     if not student_required(): return redirect(url_for('studlogin'))
-    return render_template('studdashboard.html', student=db().execute('SELECT * FROM students WHERE id=?',(session['student_id'],)).fetchone())
+    c = db()
+    student = c.execute('SELECT * FROM students WHERE id=?', (session['student_id'],)).fetchone()
+    pending_update = c.execute('SELECT id FROM student_updates WHERE student_id=? AND status="Pending"', (session['student_id'],)).fetchone()
+    return render_template('studdashboard.html', student=student, has_pending_update=bool(pending_update))
+
+@app.route('/student/request-update', methods=['POST'])
+def request_student_update():
+    if not student_required(): return redirect(url_for('studlogin'))
+    c = db()
+    student = c.execute('SELECT * FROM students WHERE id=?', (session['student_id'],)).fetchone()
+    if not student:
+        return redirect(url_for('studlogin'))
+    payload = {
+        'name': request.form.get('name', student['name']).strip() or student['name'],
+        'current_year': request.form.get('current_year', student['current_year'] or '').strip(),
+        'admission_year': student['admission_year'] or '',
+        'caste': request.form.get('caste', student['caste'] or '').strip(),
+        'enrollment_no': request.form.get('enrollment_no', (student['enrollment_no'] if 'enrollment_no' in student.keys() else '') or '').strip(),
+        'roll_no': request.form.get('roll_no', (student['roll_no'] if 'roll_no' in student.keys() else '') or '').strip(),
+        'course': request.form.get('course', student['course'] or '').strip(),
+        'mobile': request.form.get('mobile', student['mobile'] or '').strip(),
+        'email': request.form.get('email', student['email'] or '').strip(),
+    }
+    c.execute(
+        'INSERT INTO student_updates(student_id, data, submitted_at, status) VALUES(?,?,?,?)',
+        (session['student_id'], json.dumps(payload), datetime.now().isoformat(), 'Pending')
+    )
+    c.commit()
+    flash('Profile update request submitted for admin approval.', 'success')
+    return redirect(url_for('studdashboard'))
+
+def compute_student_exam_entry(exam_row, erp_q, seat_side):
+    seats_per_bench = exam_row['seats_per_bench'] if 'seats_per_bench' in exam_row.keys() and exam_row['seats_per_bench'] == 2 else 1
+    rooms = [room.strip() for room in exam_row['classes'].split(',') if room.strip()]
+    room_configs = get_room_configs(exam_row, rooms)
+    enrolled_a = [e.strip() for e in exam_row['enrollments'].split(',') if e.strip()]
+    seats_a, layouts_a = allocate_seats(enrolled_a, rooms, room_configs)
+    layouts_b = {r: [] for r in rooms}
+    seats_b = []
+    if seats_per_bench == 2:
+        enrolled_b = [e.strip() for e in (exam_row['enrollments_b'] or '').split(',') if e.strip()]
+        seats_b, layouts_b = allocate_seats(enrolled_b, rooms, room_configs)
+    target_seats = seats_b if seat_side == 'Right' else seats_a
+    match = next(((r, b) for erp, r, b in target_seats if erp == erp_q), None)
+    if not match:
+        return None
+    room, bench = match
+    cfg = room_configs.get(room, {'capacity': MAX_CLASSROOM_SEATS, 'lines': default_lines(MAX_CLASSROOM_SEATS)})
+    room_seats_a = layouts_a.get(room, [])
+    room_seats_b = layouts_b.get(room, []) if seats_per_bench == 2 else None
+    zigzag_lines = build_zigzag_lines(room_seats_a, cfg['lines'], room_seats_b)
+    is_right = (seat_side == 'Right')
+    return {
+        'found': True,
+        'exam': exam_row,
+        'erp': erp_q,
+        'bench': bench,
+        'room': room,
+        'seat_side': seat_side,
+        'seats_per_bench': seats_per_bench,
+        'branch': (exam_row['branch_b'] if is_right else exam_row['branch']) or exam_row['branch'],
+        'semester': (exam_row['semester_b'] if is_right else exam_row['semester']) or exam_row['semester'],
+        'year': (exam_row['year_b'] if is_right else exam_row['year']) or exam_row['year'],
+        'subject': (exam_row['subject_b'] if is_right else exam_row['subject']) if 'subject' in exam_row.keys() else '',
+        'exam_date': exam_row['exam_date'] if 'exam_date' in exam_row.keys() else '',
+        'exam_time': exam_row['exam_time'] if 'exam_time' in exam_row.keys() else '',
+        'zigzag_lines': zigzag_lines,
+    }
 
 @app.route('/student/exam', methods=['GET','POST'])
 def studexam():
     if not student_required(): return redirect(url_for('studlogin'))
+    c = db()
+    student = c.execute('SELECT * FROM students WHERE id=?', (session['student_id'],)).fetchone()
+    auto_allocations = []
+    if student:
+        student_ids = get_student_exam_ids(student)
+        all_exams = c.execute('SELECT * FROM exams ORDER BY id DESC').fetchall()
+        for row in all_exams:
+            enrolled_a = [e.strip() for e in row['enrollments'].split(',') if e.strip()]
+            enrolled_b = [e.strip() for e in (row['enrollments_b'] or '').split(',') if e.strip()]
+            seats_per_bench = row['seats_per_bench'] if 'seats_per_bench' in row.keys() and row['seats_per_bench'] == 2 else 1
+            match_a = next((sid for sid in student_ids if sid in enrolled_a), None)
+            match_b = next((sid for sid in student_ids if sid in enrolled_b), None)
+            if match_a:
+                entry = compute_student_exam_entry(row, match_a, 'Left' if seats_per_bench == 2 else 'Single')
+                if entry:
+                    auto_allocations.append(entry)
+            elif seats_per_bench == 2 and match_b:
+                entry = compute_student_exam_entry(row, match_b, 'Right')
+                if entry:
+                    auto_allocations.append(entry)
+
     result=None
     if request.method == 'POST':
         exam_type = request.form['exam_type'].strip()
@@ -644,7 +871,6 @@ def studexam():
         year = request.form['year'].strip()
         branch = request.form['branch'].strip()
         erp_q = request.form['erp'].strip()
-        c = db()
         exam = c.execute(
             'SELECT * FROM exams WHERE exam_type=? AND semester=? AND year=? AND branch=? ORDER BY id DESC',
             (exam_type, semester, year, branch)
@@ -669,39 +895,17 @@ def studexam():
                     seat_side = 'Right'
                     break
         if matched_exam:
-            seats_per_bench = matched_exam['seats_per_bench'] if 'seats_per_bench' in matched_exam.keys() and matched_exam['seats_per_bench'] == 2 else 1
-            rooms = [room.strip() for room in matched_exam['classes'].split(',') if room.strip()]
-            room_configs = get_room_configs(matched_exam, rooms)
-            enrolled_a = [e.strip() for e in matched_exam['enrollments'].split(',') if e.strip()]
-            seats_a, layouts_a = allocate_seats(enrolled_a, rooms, room_configs)
-            layouts_b = {r: [] for r in rooms}
-            if seats_per_bench == 2:
-                enrolled_b = [e.strip() for e in (matched_exam['enrollments_b'] or '').split(',') if e.strip()]
-                seats_b, layouts_b = allocate_seats(enrolled_b, rooms, room_configs)
-            target_seats = seats_b if seat_side == 'Right' else seats_a
-            match = next(((r, b) for erp, r, b in target_seats if erp == erp_q), None)
-            if match:
-                room, bench = match
-                cfg = room_configs.get(room, {'capacity': MAX_CLASSROOM_SEATS, 'lines': default_lines(MAX_CLASSROOM_SEATS)})
-                room_seats_a = layouts_a.get(room, [])
-                room_seats_b = layouts_b.get(room, []) if seats_per_bench == 2 else None
-                zigzag_lines = build_zigzag_lines(room_seats_a, cfg['lines'], room_seats_b)
-                result={
-                    'found':True,'exam':matched_exam,'erp':erp_q,'bench':bench,'room':room,
-                    'seat_side':seat_side,'seats_per_bench':seats_per_bench,
-                    'branch': branch, 'semester': semester, 'year': year,
-                    'zigzag_lines':zigzag_lines
-                }
-            else:
-                result={'found':False}
+            result = compute_student_exam_entry(matched_exam, erp_q, seat_side) or {'found': False}
         else:
             result={'found':False}
-    return render_template('studexam.html', result=result)
+    return render_template('studexam.html', result=result, auto_allocations=auto_allocations, student=student)
 
 @app.route('/student/marks')
 def studmarks():
     if not student_required(): return redirect(url_for('studlogin'))
-    return render_template('studmarks.html', marks=db().execute('SELECT * FROM marks WHERE student_id=?',(session['student_id'],)).fetchall())
+    raw_marks = db().execute('SELECT * FROM marks WHERE student_id=? ORDER BY id DESC', (session['student_id'],)).fetchall()
+    marks = [format_mark_row(r) for r in raw_marks]
+    return render_template('studmarks.html', marks=marks)
 
 @app.route('/logout')
 def logout(): session.clear(); return redirect(url_for('index'))

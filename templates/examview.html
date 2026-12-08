@@ -2,11 +2,19 @@
 
 {% block content %}
 
-<h1>{{ exam.exam_type }} — Seating Plan</h1>
+<h1>{{ exam.exam_type }} — Seating Plan &amp; Attendance Sheet</h1>
+{% if exam.exam_date or exam.exam_time %}
+<p class="muted">
+    {% if exam.exam_date %}<b>Date:</b> {{ exam.exam_date }}{% endif %}
+    {% if exam.exam_date and exam.exam_time %} · {% endif %}
+    {% if exam.exam_time %}<b>Time:</b> {{ exam.exam_time }}{% endif %}
+</p>
+{% endif %}
 
 <div class="seating-class-section">
     <h2>
         {{ exam.branch }} — Semester {{ exam.semester }} · {{ exam.year }}
+        {% if exam.subject %} · {{ exam.subject }}{% endif %}
         {% if seats_per_bench == 2 %}
             <span class="tag">Class A · Left Seat</span>
         {% endif %}
@@ -17,20 +25,24 @@
         <thead>
             <tr>
                 <th>Enrollment No.</th>
+                <th>Student Name</th>
                 <th>Classroom</th>
                 <th>Bench No.</th>
+                <th>Signature</th>
             </tr>
         </thead>
         <tbody>
-            {% for erp, room, bench in seats_a %}
+            {% for erp, name, room, bench in seats_a %}
             <tr>
                 <td data-label="Enrollment No.">{{ erp }}</td>
+                <td data-label="Student Name">{{ name }}</td>
                 <td data-label="Classroom">{{ room }}</td>
                 <td data-label="Bench No.">{{ bench }}</td>
+                <td data-label="Signature" class="sig-cell"></td>
             </tr>
             {% else %}
             <tr>
-                <td colspan="3" class="empty-row">No seats have been allocated yet.</td>
+                <td colspan="5" class="empty-row">No seats have been allocated yet.</td>
             </tr>
             {% endfor %}
         </tbody>
@@ -42,6 +54,7 @@
 <div class="seating-class-section page-break-print">
     <h2>
         {{ exam.branch_b }} — Semester {{ exam.semester_b }} · {{ exam.year_b }}
+        {% if exam.subject_b %} · {{ exam.subject_b }}{% endif %}
         <span class="tag">Class B · Right Seat</span>
     </h2>
 
@@ -50,20 +63,24 @@
         <thead>
             <tr>
                 <th>Enrollment No.</th>
+                <th>Student Name</th>
                 <th>Classroom</th>
                 <th>Bench No.</th>
+                <th>Signature</th>
             </tr>
         </thead>
         <tbody>
-            {% for erp, room, bench in seats_b %}
+            {% for erp, name, room, bench in seats_b %}
             <tr>
                 <td data-label="Enrollment No.">{{ erp }}</td>
+                <td data-label="Student Name">{{ name }}</td>
                 <td data-label="Classroom">{{ room }}</td>
                 <td data-label="Bench No.">{{ bench }}</td>
+                <td data-label="Signature" class="sig-cell"></td>
             </tr>
             {% else %}
             <tr>
-                <td colspan="3" class="empty-row">No seats have been allocated for Class B yet.</td>
+                <td colspan="5" class="empty-row">No seats have been allocated for Class B yet.</td>
             </tr>
             {% endfor %}
         </tbody>
@@ -74,6 +91,7 @@
 
 <div class="form-actions">
     <button type="button" onclick="window.print()">Print / Save PDF</button>
+    <a class="button" href="{{ url_for('export_exam_csv', exam_id=exam.id) }}">Export CSV</a>
     <a class="button secondary" href="{{ url_for('allocation') }}">Back to Allocations</a>
 </div>
 

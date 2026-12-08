@@ -2,229 +2,156 @@
 
 {% block content %}
 
-<h1>Check Exam Allocation</h1>
+<h1>My Exam Allocations</h1>
+{% if student %}
+<p class="muted">
+    Showing exam seating matched to your
+    {% if student.enrollment_no %}Enrollment No. (<b>{{ student.enrollment_no }}</b>){% endif %}
+    {% if student.enrollment_no and student.roll_no %} / {% endif %}
+    {% if student.roll_no %}Roll No. (<b>{{ student.roll_no }}</b>){% endif %}
+    {% if not student.enrollment_no and not student.roll_no %}ERP (<b>{{ student.erp }}</b>){% endif %}.
+</p>
+{% endif %}
 
-<form method="post">
-
-<div class="grid">
-
-    <div>
-        <label for="exam_type">Exam Type</label>
-        <input
-            type="text"
-            id="exam_type"
-            name="exam_type"
-            placeholder="e.g. End Semester"
-            required
-        >
-    </div>
-
-    <div>
-        <label for="semester">Semester</label>
-        <input
-            type="text"
-            id="semester"
-            name="semester"
-            placeholder="e.g. 5"
-            required
-        >
-    </div>
-
-    <div>
-        <label for="year">Year</label>
-        <input
-            type="text"
-            id="year"
-            name="year"
-            placeholder="e.g. 2026"
-            required
-        >
-    </div>
-
-    <div>
-        <label for="branch">Branch</label>
-        <input
-            type="text"
-            id="branch"
-            name="branch"
-            placeholder="e.g. Computer Engineering"
-            required
-        >
-    </div>
-
-    <div>
-        <label for="erp">Enrollment No.</label>
-        <input
-            type="text"
-            id="erp"
-            name="erp"
-            placeholder="Enter your ERP number"
-            required
-        >
-    </div>
-
-</div>
-
-<button type="submit">
-    Check Allocation
-</button>
-
-</form>
-
-<!-- Allocation Result -->
-
-{% if result %}
-
-{% if result.found %}
-
-    <h2>Allocation Found</h2>
-
-    <div class="profile">
-
-        <div>
-            <b>Enrollment No.</b>
-            <br>
-            {{ result.erp }}
-        </div>
-
-        <div>
-            <b>Exam</b>
-            <br>
-            {{ result.exam.exam_type }}
-        </div>
-
-        <div>
-            <b>Semester</b>
-            <br>
-            {{ result.semester }}
-        </div>
-
-        <div>
-            <b>Branch</b>
-            <br>
-            {{ result.branch }}
-        </div>
-
-        <div>
-            <b>Bench No.</b>
-            <br>
-            {{ result.bench }}
-        </div>
-
-        <div>
-            <b>Classroom</b>
-            <br>
-            {{ result.room }}
-        </div>
-
-        {% if result.seats_per_bench == 2 %}
-        <div>
-            <b>Seat Side</b>
-            <br>
-            {{ result.seat_side }} Seat
-        </div>
-        {% endif %}
-
-    </div>
-
-
-    <!-- Classroom Layout Link -->
-    <a
-        class="button"
-        href="#layout"
-    >
-        Classroom Layout
-    </a>
-
-
-    <!-- Classroom Layout -->
-    <div id="layout" class="classroom-layout-section">
-
-        <div class="layout-header">
+{% if auto_allocations %}
+    {% for item in auto_allocations %}
+    <div class="exam-auto-card">
+        <div class="layout-header" style="margin-bottom: 12px;">
             <div>
-                <h2>Classroom Seating Layout</h2>
-                <p class="muted">
-                    Classroom <b>{{ result.room }}</b> · Your Bench: <b>#{{ result.bench }}</b>
-                    {% if result.seats_per_bench == 2 %} · <b>{{ result.seat_side }} Seat</b>{% endif %}
+                <h2 style="margin-bottom: 4px;">
+                    {{ item.exam.exam_type }}
+                    {% if item.subject %} — {{ item.subject }}{% endif %}
+                </h2>
+                <p class="muted" style="margin-bottom: 0;">
+                    {{ item.branch }} · Semester {{ item.semester }} · {{ item.year }}
+                    {% if item.exam_date %} · <b>{{ item.exam_date }}</b>{% endif %}
+                    {% if item.exam_time %} ({{ item.exam_time }}){% endif %}
                 </p>
             </div>
-            <div class="layout-legend">
+        </div>
+
+        <div class="profile" style="margin-top: 12px;">
+            <div><b>Classroom</b><br>{{ item.room }}</div>
+            <div><b>Bench No.</b><br>#{{ item.bench }}</div>
+            <div><b>Seat Number</b><br>{{ item.erp }}</div>
+            {% if item.seats_per_bench == 2 %}
+            <div><b>Seat Side</b><br>{{ item.seat_side }} Seat</div>
+            {% endif %}
+        </div>
+
+        <details style="margin-top: 14px;" {% if loop.first %}open{% endif %}>
+            <summary>Classroom Seating Layout (Room {{ item.room }})</summary>
+            <div class="layout-legend" style="margin: 14px 0 12px;">
                 <span class="legend-item"><span class="legend-dot legend-yours"></span>Your Seat</span>
                 <span class="legend-item"><span class="legend-dot legend-occupied"></span>Occupied</span>
                 <span class="legend-item"><span class="legend-dot legend-empty"></span>Empty</span>
             </div>
-        </div>
-
-        <div class="classroom-box">
-            <div class="classroom-board">Front of Room · Blackboard / Invigilator Desk</div>
-
-            <div class="zigzag-wrap">
-                <div class="bench-lines">
-                    {% for line in result.zigzag_lines %}
-                    <div class="bench-line">
-                        <div class="bench-line-title">
-                            Row {{ line.line_num }} {{ '↓' if line.direction == 'down' else '↑' }}
-                        </div>
-                        {% if line.count == 0 %}
-                            <div class="bench-seat is-empty"><span class="bench-label">No benches</span></div>
-                        {% else %}
-                            {% for slot in line.slots %}
-                                {% if result.seats_per_bench == 2 %}
-                                    {% set is_left_yours = (slot.bench == result.bench and result.seat_side == 'Left') %}
-                                    {% set is_right_yours = (slot.bench == result.bench and result.seat_side == 'Right') %}
-                                    <div class="bench-seat bench-seat-pair {{ 'is-yours-card' if (is_left_yours or is_right_yours) else '' }}">
-                                        <span class="bench-num">Bench {{ slot.bench }}</span>
-                                        <div class="bench-pair">
-                                            <div class="bench-half {{ 'is-yours' if is_left_yours else ('bench-half-a' if slot.erp else 'is-empty') }}">
-                                                <small>L</small>
-                                                <span>{{ 'You' if is_left_yours else ('Occ' if slot.erp else '—') }}</span>
-                                            </div>
-                                            <div class="bench-half {{ 'is-yours' if is_right_yours else ('bench-half-b' if slot.erp_b else 'is-empty') }}">
-                                                <small>R</small>
-                                                <span>{{ 'You' if is_right_yours else ('Occ' if slot.erp_b else '—') }}</span>
-                                            </div>
-                                        </div>
-                                    </div>
-                                {% else %}
-                                    {% if slot.bench == result.bench %}
-                                        <div class="bench-seat is-yours">
+            <div class="classroom-box">
+                <div class="classroom-board">Front of Room · Blackboard / Invigilator Desk</div>
+                <div class="zigzag-wrap">
+                    <div class="bench-lines">
+                        {% for line in item.zigzag_lines %}
+                        <div class="bench-line">
+                            <div class="bench-line-title">Row {{ line.line_num }} {{ '↓' if line.direction == 'down' else '↑' }}</div>
+                            {% if line.count == 0 %}
+                                <div class="bench-seat is-empty"><span class="bench-label">No benches</span></div>
+                            {% else %}
+                                {% for slot in line.slots %}
+                                    {% if item.seats_per_bench == 2 %}
+                                        {% set is_left_yours = (slot.bench == item.bench and item.seat_side == 'Left') %}
+                                        {% set is_right_yours = (slot.bench == item.bench and item.seat_side == 'Right') %}
+                                        <div class="bench-seat bench-seat-pair {{ 'is-yours-card' if (is_left_yours or is_right_yours) else '' }}">
                                             <span class="bench-num">Bench {{ slot.bench }}</span>
-                                            <span class="bench-label">Your Seat ({{ result.erp }})</span>
-                                        </div>
-                                    {% elif slot.erp %}
-                                        <div class="bench-seat is-occupied">
-                                            <span class="bench-num">Bench {{ slot.bench }}</span>
-                                            <span class="bench-label">Occupied</span>
+                                            <div class="bench-pair">
+                                                <div class="bench-half {{ 'is-yours' if is_left_yours else ('bench-half-a' if slot.erp else 'is-empty') }}">
+                                                    <small>L</small>
+                                                    <span>{{ 'You' if is_left_yours else ('Occ' if slot.erp else '—') }}</span>
+                                                </div>
+                                                <div class="bench-half {{ 'is-yours' if is_right_yours else ('bench-half-b' if slot.erp_b else 'is-empty') }}">
+                                                    <small>R</small>
+                                                    <span>{{ 'You' if is_right_yours else ('Occ' if slot.erp_b else '—') }}</span>
+                                                </div>
+                                            </div>
                                         </div>
                                     {% else %}
-                                        <div class="bench-seat is-empty">
-                                            <span class="bench-num">Bench {{ slot.bench }}</span>
-                                            <span class="bench-label">Empty</span>
-                                        </div>
+                                        {% if slot.bench == item.bench %}
+                                            <div class="bench-seat is-yours">
+                                                <span class="bench-num">Bench {{ slot.bench }}</span>
+                                                <span class="bench-label">Your Seat ({{ item.erp }})</span>
+                                            </div>
+                                        {% elif slot.erp %}
+                                            <div class="bench-seat is-occupied">
+                                                <span class="bench-num">Bench {{ slot.bench }}</span>
+                                                <span class="bench-label">Occupied</span>
+                                            </div>
+                                        {% else %}
+                                            <div class="bench-seat is-empty">
+                                                <span class="bench-num">Bench {{ slot.bench }}</span>
+                                                <span class="bench-label">Empty</span>
+                                            </div>
+                                        {% endif %}
                                     {% endif %}
-                                {% endif %}
-                            {% endfor %}
-                        {% endif %}
+                                {% endfor %}
+                            {% endif %}
+                        </div>
+                        {% endfor %}
                     </div>
-                    {% endfor %}
                 </div>
             </div>
-        </div>
-
+        </details>
     </div>
-
-
+    {% endfor %}
 {% else %}
-
-    <h2>Allocation Not Found</h2>
-
-    <p class="muted">
-        No seating allocation was found for the information provided.
-        Please check the exam details and enrollment number.
-    </p>
-
+    <p class="muted">No automatic exam allocations were found for ERP <b>{{ student.erp if student else '' }}</b> yet.</p>
 {% endif %}
 
-{% endif %}
+<details style="margin-top: 26px;" {% if result %}open{% endif %}>
+    <summary>Manual Exam Lookup</summary>
+    <form method="post" style="margin-top: 12px;">
+        <div class="grid">
+            <div>
+                <label for="exam_type">Exam Type</label>
+                <input type="text" id="exam_type" name="exam_type" placeholder="e.g. End Semester" required>
+            </div>
+            <div>
+                <label for="semester">Semester</label>
+                <input type="text" id="semester" name="semester" placeholder="e.g. 5" required>
+            </div>
+            <div>
+                <label for="year">Year</label>
+                <input type="text" id="year" name="year" placeholder="e.g. 2026" required>
+            </div>
+            <div>
+                <label for="branch">Branch</label>
+                <input type="text" id="branch" name="branch" placeholder="e.g. Computer Engineering" required>
+            </div>
+            <div>
+                <label for="erp">Enrollment / Roll No.</label>
+                <input type="text" id="erp" name="erp" value="{{ (student.enrollment_no or student.roll_no or student.erp) if student else '' }}" placeholder="Enter Enrollment No. or Roll No." required>
+            </div>
+        </div>
+        <button type="submit">Check Allocation</button>
+    </form>
+
+    {% if result %}
+        {% if result.found %}
+            <h2 style="margin-top: 24px;">Allocation Found</h2>
+            <div class="profile">
+                <div><b>Enrollment No.</b><br>{{ result.erp }}</div>
+                <div><b>Exam</b><br>{{ result.exam.exam_type }}</div>
+                <div><b>Semester</b><br>{{ result.semester }}</div>
+                <div><b>Branch</b><br>{{ result.branch }}</div>
+                <div><b>Bench No.</b><br>{{ result.bench }}</div>
+                <div><b>Classroom</b><br>{{ result.room }}</div>
+                {% if result.seats_per_bench == 2 %}
+                <div><b>Seat Side</b><br>{{ result.seat_side }} Seat</div>
+                {% endif %}
+            </div>
+        {% else %}
+            <h2 style="margin-top: 24px;">Allocation Not Found</h2>
+            <p class="muted">No seating allocation was found for the information provided.</p>
+        {% endif %}
+    {% endif %}
+</details>
 
 {% endblock %}

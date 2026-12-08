@@ -2,5 +2,19 @@
 {% block cardclass %}form-card{% endblock %}
 {% block content %}
 <h1>Edit Marks</h1>
-<form method="post"><label>Subject Name</label><input name="subject" value="{{ mark.subject }}" required><label>Class Test No.</label><input type="number" min="1" name="test_no" value="{{ mark.test_no }}" required><label>Marks</label><input type="number" min="0" name="marks" value="{{ mark.marks }}" required><button>Save Changes</button></form>
+<form method="post">
+    <label for="subject">Subject Name</label>
+    <input id="subject" name="subject" value="{{ mark.subject }}" required>
+
+    <label for="test_no">Class Test No.</label>
+    <input id="test_no" type="number" min="1" name="test_no" value="{{ mark.test_no }}" required>
+
+    <label for="marks">Marks Obtained (out of 30)</label>
+    <input id="marks" type="number" min="0" max="30" step="any" name="marks" value="{{ mark.marks }}" required>
+
+    <label for="max_marks">Maximum Marks</label>
+    <input id="max_marks" type="number" min="1" step="any" name="max_marks" value="{{ mark.max_marks or 30 }}" required>
+
+    <button type="submit">Save Changes</button>
+</form>
 {% endblock %}

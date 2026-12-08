@@ -2,7 +2,10 @@
 
 {% block content %}
 
-<h1>Class Test Marks</h1>
+<div class="section-heading" style="margin-top: 0;">
+    <h1 style="margin-bottom: 0;">Class Test Marks</h1>
+    <a class="button small" href="{{ url_for('export_marks_csv') }}">Export All Marks (CSV)</a>
+</div>
 
 <div class="table-wrap">
 <table class="responsive-table">

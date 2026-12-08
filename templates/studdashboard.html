@@ -72,6 +72,22 @@
 
         <div class="stud-detail-item">
             <div class="stud-detail-head">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+                <span class="stud-detail-label">Enrollment No.</span>
+            </div>
+            <span class="stud-detail-value">{{ student.enrollment_no or '—' }}</span>
+        </div>
+
+        <div class="stud-detail-item">
+            <div class="stud-detail-head">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9h16M4 15h16M10 3L8 21M16 3l-2 18"/></svg>
+                <span class="stud-detail-label">Roll No.</span>
+            </div>
+            <span class="stud-detail-value">{{ student.roll_no or '—' }}</span>
+        </div>
+
+        <div class="stud-detail-item">
+            <div class="stud-detail-head">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
                 <span class="stud-detail-label">Course Name</span>
             </div>
@@ -118,6 +134,51 @@
             <span class="stud-detail-value">{{ student.email }}</span>
         </div>
     </div>
+
+    <details style="margin-top: 24px;">
+        <summary>
+            Request Profile Update
+            {% if has_pending_update %}<span class="tag" style="margin-left: 8px;">Pending Approval</span>{% endif %}
+        </summary>
+        <p class="muted" style="margin-top: 10px;">Submit changes to your profile. Your administrator will review and approve them.</p>
+        <form method="post" action="{{ url_for('request_student_update') }}">
+            <div class="grid">
+                <div>
+                    <label for="upd_name">Full Name</label>
+                    <input id="upd_name" name="name" value="{{ student.name }}" required>
+                </div>
+                <div>
+                    <label for="upd_enrollment">Enrollment No.</label>
+                    <input id="upd_enrollment" name="enrollment_no" value="{{ student.enrollment_no or '' }}">
+                </div>
+                <div>
+                    <label for="upd_roll">Roll No.</label>
+                    <input id="upd_roll" name="roll_no" value="{{ student.roll_no or '' }}">
+                </div>
+                <div>
+                    <label for="upd_course">Course Name</label>
+                    <input id="upd_course" name="course" value="{{ student.course or '' }}" required>
+                </div>
+                <div>
+                    <label for="upd_year">Current Year</label>
+                    <input id="upd_year" name="current_year" value="{{ student.current_year or '' }}" required>
+                </div>
+                <div>
+                    <label for="upd_caste">Caste</label>
+                    <input id="upd_caste" name="caste" value="{{ student.caste or '' }}">
+                </div>
+                <div>
+                    <label for="upd_mobile">Mobile No.</label>
+                    <input id="upd_mobile" name="mobile" inputmode="tel" value="{{ student.mobile or '' }}" required>
+                </div>
+                <div>
+                    <label for="upd_email">Email ID</label>
+                    <input id="upd_email" name="email" type="email" value="{{ student.email or '' }}" required>
+                </div>
+            </div>
+            <button type="submit">Submit Update Request</button>
+        </form>
+    </details>
 </section>
 
 {% endblock %}

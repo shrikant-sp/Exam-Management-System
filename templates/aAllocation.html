@@ -28,6 +28,9 @@
                 {% if e.seats_per_bench == 2 %}
                     <span class="tag">2 / bench</span>
                 {% endif %}
+                {% if e.exam_date %}
+                    <br><small class="muted">{{ e.exam_date }}{% if e.exam_time %} · {{ e.exam_time }}{% endif %}</small>
+                {% endif %}
             </td>
             <td data-label="Semester">
                 {{ e.semester }}{% if e.seats_per_bench == 2 and e.semester_b %} / {{ e.semester_b }}{% endif %}
@@ -50,6 +53,10 @@
 
                 <a href="{{ url_for('view_exam', exam_id=e.id) }}" target="_blank">
                     PDF
+                </a>
+
+                <a href="{{ url_for('export_exam_csv', exam_id=e.id) }}">
+                    CSV
                 </a>
 
                 <form method="post" action="{{ url_for('delete_exam', exam_id=e.id) }}">

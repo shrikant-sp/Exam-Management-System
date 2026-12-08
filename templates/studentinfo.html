@@ -25,6 +25,8 @@
             ('admission_year', 'Year of Admission'),
             ('caste', 'Caste'),
             ('erp', 'ERP No.'),
+            ('enrollment_no', 'Enrollment No.'),
+            ('roll_no', 'Roll No.'),
             ('course', 'Course Name'),
             ('mobile', 'Mobile No.'),
             ('email', 'Email ID'),
@@ -57,6 +59,19 @@
 
 </form>
 
+</details>
+
+<!-- Bulk Import Students (CSV) -->
+<details>
+<summary>Import Students from CSV</summary>
+<p class="muted" style="margin-top: 12px;">
+    Upload a UTF-8 CSV with columns: <code>name, erp, enrollment_no, roll_no, course, current_year, admission_year, caste, mobile, email, password</code> (if <code>password</code> is blank, <code>erp</code> is used).
+</p>
+<form method="post" action="{{ url_for('import_students') }}" enctype="multipart/form-data">
+    <label for="csv_file">Choose CSV File</label>
+    <input type="file" id="csv_file" name="csv_file" accept=".csv" required>
+    <button type="submit">Import Students</button>
+</form>
 </details>
 
 <!-- Student Submitted Updates -->
@@ -192,6 +207,8 @@
         <tr>
             <th>Name</th>
             <th>ERP</th>
+            <th>Enrollment No.</th>
+            <th>Roll No.</th>
             <th>Course</th>
             <th>Year</th>
             <th>Contact</th>
@@ -212,6 +229,14 @@
 
             <td data-label="ERP">
                 {{ s.erp }}
+            </td>
+
+            <td data-label="Enrollment No.">
+                {{ s.enrollment_no or '—' }}
+            </td>
+
+            <td data-label="Roll No.">
+                {{ s.roll_no or '—' }}
             </td>
 
             <td data-label="Course">
@@ -268,7 +293,7 @@
 
         <tr>
 
-            <td colspan="6" class="empty-row">
+            <td colspan="8" class="empty-row">
                 No matching students found.
             </td>
 

@@ -13,6 +13,7 @@
             <th>Subject Name</th>
             <th>Class Test No.</th>
             <th>Marks</th>
+            <th>Status</th>
         </tr>
     </thead>
 
@@ -23,13 +24,18 @@
         <tr>
             <td data-label="Subject">{{ m.subject }}</td>
             <td data-label="Class Test No.">{{ m.test_no }}</td>
-            <td data-label="Marks">{{ m.marks }}</td>
+            <td data-label="Marks">{{ m.marks }} / {{ m.max_marks_val }}</td>
+            <td data-label="Status">
+                <span class="status-pill {{ 'status-pass' if m.passed else 'status-fail' }}">
+                    {{ 'Pass' if m.passed else 'Fail' }}
+                </span>
+            </td>
         </tr>
 
         {% else %}
 
         <tr>
-            <td colspan="3" class="empty-row">
+            <td colspan="4" class="empty-row">
                 No marks have been published yet.
             </td>
         </tr>
@@ -39,7 +45,6 @@
     </tbody>
 
 </table>
-
 
 </div>
 

@@ -14,6 +14,8 @@
         ('admission_year', 'Year of Admission'),
         ('caste', 'Caste'),
         ('erp', 'ERP No.'),
+        ('enrollment_no', 'Enrollment No.'),
+        ('roll_no', 'Roll No.'),
         ('course', 'Course Name'),
         ('mobile', 'Mobile No.'),
         ('email', 'Email ID')
@@ -29,8 +31,8 @@
             type="{% if key == 'email' %}email{% else %}text{% endif %}"
             id="{{ key }}"
             name="{{ key }}"
-            value="{{ student[key] }}"
-            required
+            value="{{ student[key] or '' }}"
+            {% if key not in ('enrollment_no', 'roll_no') %}required{% endif %}
         >
 
     </div>

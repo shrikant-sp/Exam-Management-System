@@ -2,6 +2,40 @@
 {% block content %}
 <h1>Marks: {{ student.name }}</h1>
 <p class="muted">ERP No.: {{ student.erp }}</p>
-<a class="button small" href="{{ url_for('addmarks', student_id=student.id) }}">+ Add Marks</a>
-<div class="table-wrap"><table class="responsive-table"><thead><tr><th>Subject</th><th>Class Test No.</th><th>Marks</th><th>Action</th></tr></thead><tbody>{% for mark in marks %}<tr><td data-label="Subject">{{ mark.subject }}</td><td data-label="Class Test No.">{{ mark.test_no }}</td><td data-label="Marks">{{ mark.marks }}</td><td class="actions" data-label="Action"><a href="{{ url_for('editmarks', mark_id=mark.id) }}">Edit</a></td></tr>{% else %}<tr><td colspan="4" class="empty-row">No marks entered for this student.</td></tr>{% endfor %}</tbody></table></div>
+<div class="form-actions" style="margin-top: 0; margin-bottom: 6px;">
+    <a class="button small" href="{{ url_for('addmarks', student_id=student.id) }}">+ Add Marks</a>
+    <a class="button secondary small" href="{{ url_for('adminmarks') }}">Back to Marks</a>
+</div>
+<div class="table-wrap">
+    <table class="responsive-table">
+        <thead>
+            <tr>
+                <th>Subject</th>
+                <th>Class Test No.</th>
+                <th>Marks</th>
+                <th>Status</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for mark in marks %}
+            <tr>
+                <td data-label="Subject">{{ mark.subject }}</td>
+                <td data-label="Class Test No.">{{ mark.test_no }}</td>
+                <td data-label="Marks">{{ mark.marks }} / {{ mark.max_marks_val }}</td>
+                <td data-label="Status">
+                    <span class="status-pill {{ 'status-pass' if mark.passed else 'status-fail' }}">
+                        {{ 'Pass' if mark.passed else 'Fail' }}
+                    </span>
+                </td>
+                <td class="actions" data-label="Action">
+                    <a href="{{ url_for('editmarks', mark_id=mark.id) }}">Edit</a>
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" class="empty-row">No marks entered for this student.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
 {% endblock %}

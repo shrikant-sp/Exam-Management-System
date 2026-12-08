@@ -1546,6 +1546,96 @@ summary {
     border: 1px dashed #cbd5e1;
 }
 
+.csv-upload-inline {
+    margin-top: 12px;
+    padding: 12px 14px;
+    border: 1px dashed var(--line);
+    border-radius: 10px;
+    background: var(--white);
+}
+
+.csv-upload-inline label {
+    margin: 0 0 6px;
+    font-size: 13px;
+}
+
+.sig-cell {
+    min-width: 110px;
+}
+
+.status-pill {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.status-pass {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.status-fail {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+.exam-auto-card {
+    margin-top: 20px;
+    padding: 20px;
+    border: 1px solid #dbe3f0;
+    border-radius: 16px;
+    background: #f8fafe;
+}
+
+.hall-ticket {
+    padding: clamp(20px, 3vw, 32px);
+    border: 2px solid var(--navy);
+    border-radius: 16px;
+    background: var(--white);
+}
+
+.hall-ticket-header {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding-bottom: 18px;
+    border-bottom: 2px solid #e2e8f0;
+    margin-bottom: 18px;
+}
+
+.hall-ticket-header img {
+    width: 72px;
+    height: 72px;
+    object-fit: contain;
+}
+
+.hall-ticket-header h1 {
+    margin: 4px 0;
+}
+
+.hall-ticket-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 20px;
+    margin-top: 28px;
+    padding-top: 18px;
+    border-top: 1px dashed #cbd5e1;
+}
+
+.hall-ticket-sign {
+    min-width: 180px;
+    padding-top: 28px;
+    border-top: 1px solid var(--navy);
+    text-align: center;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--navy);
+}
+
 .zigzag-wrap {
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;

@@ -16,6 +16,14 @@
                 <option value="2">2 Students per Bench (Two Different Classes)</option>
             </select>
         </div>
+        <div>
+            <label for="exam_date">Exam Date</label>
+            <input type="date" id="exam_date" name="exam_date">
+        </div>
+        <div>
+            <label for="exam_time">Exam Time</label>
+            <input type="text" id="exam_time" name="exam_time" placeholder="e.g. 10:00 AM - 12:00 PM">
+        </div>
     </div>
 
     <div class="exam-class-block">
@@ -24,9 +32,14 @@
             <div><label for="semester">Semester</label><input id="semester" name="semester" required></div>
             <div><label for="year">Year</label><input id="year" name="year" required></div>
             <div><label for="branch">Branch / Class</label><input id="branch" name="branch" required></div>
+            <div><label for="subject">Subject</label><input id="subject" name="subject" placeholder="e.g. Data Structures"></div>
         </div>
-        <label for="enrollments">Student Roll / Enrollment Numbers</label>
-        <textarea id="enrollments" name="enrollments" rows="4" placeholder="One roll/ERP number per line or comma-separated" required></textarea>
+        <label for="enrollments">Student Enrollment / Roll Numbers</label>
+        <textarea id="enrollments" name="enrollments" rows="4" placeholder="One enrollment or roll number per line or comma-separated" required></textarea>
+        <div class="csv-upload-inline">
+            <label for="csv_a">Or load Class A roll numbers from CSV / TXT</label>
+            <input type="file" id="csv_a" accept=".csv,.txt">
+        </div>
     </div>
 
     <div class="exam-class-block" id="class-b-block" style="display: none;">
@@ -35,9 +48,14 @@
             <div><label for="semester_b">Semester (Class B)</label><input id="semester_b" name="semester_b"></div>
             <div><label for="year_b">Year (Class B)</label><input id="year_b" name="year_b"></div>
             <div><label for="branch_b">Branch / Class (Class B)</label><input id="branch_b" name="branch_b"></div>
+            <div><label for="subject_b">Subject (Class B)</label><input id="subject_b" name="subject_b" placeholder="e.g. Operating Systems"></div>
         </div>
-        <label for="enrollments_b">Class B Roll / Enrollment Numbers</label>
-        <textarea id="enrollments_b" name="enrollments_b" rows="4" placeholder="One roll/ERP number per line or comma-separated"></textarea>
+        <label for="enrollments_b">Class B Enrollment / Roll Numbers</label>
+        <textarea id="enrollments_b" name="enrollments_b" rows="4" placeholder="One enrollment or roll number per line or comma-separated"></textarea>
+        <div class="csv-upload-inline">
+            <label for="csv_b">Or load Class B roll numbers from CSV / TXT</label>
+            <input type="file" id="csv_b" accept=".csv,.txt">
+        </div>
     </div>
 
     <label>Choose Classrooms for This Exam</label>
@@ -109,10 +127,31 @@
         }
     }
 
+    function bindCsvInput(fileId, targetTextarea) {
+        var inp = document.getElementById(fileId);
+        if (!inp || !targetTextarea) return;
+        inp.addEventListener('change', function () {
+            var file = inp.files && inp.files[0];
+            if (!file) return;
+            var reader = new FileReader();
+            reader.onload = function (ev) {
+                var text = String(ev.target.result || '');
+                var items = text.split(/[\r\n,;]+/).map(function (x) { return x.trim(); }).filter(function (x) {
+                    return x.length > 0 && !/^(erp|roll|roll_no|enrollment)$/i.test(x);
+                });
+                targetTextarea.value = items.join(', ');
+                updateModeAndStatus();
+            };
+            reader.readAsText(file);
+        });
+    }
+
     if (modeSelect) modeSelect.addEventListener('change', updateModeAndStatus);
     checkboxes.forEach(function (cb) { cb.addEventListener('change', updateModeAndStatus); });
     if (textareaA) textareaA.addEventListener('input', updateModeAndStatus);
     if (textareaB) textareaB.addEventListener('input', updateModeAndStatus);
+    bindCsvInput('csv_a', textareaA);
+    bindCsvInput('csv_b', textareaB);
     updateModeAndStatus();
 })();
 </script>
