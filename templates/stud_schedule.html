@@ -1,0 +1,52 @@
+{% extends 'base.html' %}
+
+{% block content %}
+
+<h1>My Exam Schedule</h1>
+{% if student %}
+<p class="muted">
+    Chronological exam timetable for <b>{{ student.name }}</b>
+    ({% if student.enrollment_no %}Enrollment: {{ student.enrollment_no }}{% elif student.roll_no %}Roll: {{ student.roll_no }}{% else %}ERP: {{ student.erp }}{% endif %}).
+</p>
+{% endif %}
+
+<div class="form-actions" style="margin-top: 12px;">
+    <button type="button" class="small" onclick="window.print()">Print / Save Timetable PDF</button>
+    <a class="button secondary small" href="{{ url_for('studexam') }}">View Classroom Layouts</a>
+</div>
+
+<div class="table-wrap">
+<table class="responsive-table">
+    <thead>
+        <tr>
+            <th>Date</th>
+            <th>Time</th>
+            <th>Exam Type</th>
+            <th>Subject</th>
+            <th>Classroom</th>
+            <th>Bench &amp; Seat</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for item in schedule_items %}
+        <tr>
+            <td data-label="Date"><b>{{ item.exam_date or 'TBA' }}</b></td>
+            <td data-label="Time">{{ item.exam_time or 'TBA' }}</td>
+            <td data-label="Exam Type">{{ item.exam.exam_type }}</td>
+            <td data-label="Subject">{{ item.subject or '—' }}</td>
+            <td data-label="Classroom">{{ item.room }}</td>
+            <td data-label="Bench &amp; Seat">
+                Bench #{{ item.bench }}
+                {% if item.seats_per_bench == 2 %} ({{ item.seat_side }} Seat){% endif %}
+            </td>
+        </tr>
+        {% else %}
+        <tr>
+            <td colspan="6" class="empty-row">No scheduled exams found for your Enrollment / Roll No. yet.</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+</div>
+
+{% endblock %}

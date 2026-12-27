@@ -1081,7 +1081,7 @@ summary {
 
 .stud-actions {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
     gap: 16px;
     margin-top: 24px;
 }
@@ -1114,6 +1114,10 @@ summary {
     border-color: #14b8a6;
 }
 
+.stud-action-amber:hover {
+    border-color: #f59e0b;
+}
+
 .stud-action-icon {
     width: 52px;
     height: 52px;
@@ -1132,6 +1136,11 @@ summary {
 .stud-action-teal .stud-action-icon {
     background: #e6f7f5;
     color: #0f766e;
+}
+
+.stud-action-amber .stud-action-icon {
+    background: #fef3c7;
+    color: #b45309;
 }
 
 .stud-action-icon svg {
@@ -1170,6 +1179,10 @@ summary {
 
 .stud-action-teal .stud-action-cta {
     color: #0f766e;
+}
+
+.stud-action-amber .stud-action-cta {
+    color: #b45309;
 }
 
 .stud-action-card:hover .stud-action-cta {

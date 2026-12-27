@@ -344,9 +344,22 @@ def adashboard():
         if seats_per_bench == 2 and len(student_list_b) > total_capacity:
             flash(f'Too many Class B students ({len(student_list_b)}) for the selected benches (max {total_capacity} benches; max {MAX_CLASSROOM_SEATS} per classroom).', 'error')
             return render_template('adashboard.html', rooms=rooms)
+        exam_date = request.form.get('exam_date', '').strip()
+        exam_time = request.form.get('exam_time', '').strip()
+        if exam_date and exam_time:
+            same_slot = c.execute(
+                'SELECT exam_type, classes FROM exams WHERE exam_date=? AND LOWER(TRIM(exam_time))=LOWER(TRIM(?))',
+                (exam_date, exam_time)
+            ).fetchall()
+            for existing in same_slot:
+                used = {x.strip() for x in existing['classes'].split(',') if x.strip()}
+                overlap = sorted(used.intersection(selected_classes))
+                if overlap:
+                    flash(f"Schedule conflict: Classroom {', '.join(overlap)} is already booked for {existing['exam_type']} on {exam_date} ({exam_time}).", 'error')
+                    return render_template('adashboard.html', rooms=rooms)
         c.execute(
             'INSERT INTO exams(exam_type,semester,year,branch,classes,enrollments,room_configs,seats_per_bench,semester_b,year_b,branch_b,enrollments_b,exam_date,exam_time,subject,subject_b,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-            (request.form['exam_type'],request.form['semester'],request.form['year'],request.form['branch'],classes,enrollments,json.dumps(room_configs),seats_per_bench,semester_b,year_b,branch_b,enrollments_b,request.form.get('exam_date','').strip(),request.form.get('exam_time','').strip(),request.form.get('subject','').strip(),request.form.get('subject_b','').strip(),datetime.now().isoformat())
+            (request.form['exam_type'],request.form['semester'],request.form['year'],request.form['branch'],classes,enrollments,json.dumps(room_configs),seats_per_bench,semester_b,year_b,branch_b,enrollments_b,exam_date,exam_time,request.form.get('subject','').strip(),request.form.get('subject_b','').strip(),datetime.now().isoformat())
         )
         c.execute(f'UPDATE classrooms SET allocated=1, in_setup=0 WHERE room_no IN ({placeholders})', selected_classes)
         c.commit(); flash('Exam created. The selected classrooms have been removed from Classroom Setup.', 'success'); return redirect(url_for('allocation'))
@@ -356,6 +369,34 @@ def adashboard():
 def allocation():
     if not admin_required(): return redirect(url_for('adminlogin'))
     return render_template('aAllocation.html', exams=db().execute('SELECT * FROM exams ORDER BY id DESC').fetchall())
+
+@app.route('/admin/schedule')
+def admin_schedule():
+    if not admin_required(): return redirect(url_for('adminlogin'))
+    query = request.args.get('q', '').strip()
+    sql = 'SELECT * FROM exams'
+    params = []
+    if query:
+        sql += ' WHERE exam_type LIKE ? OR branch LIKE ? OR branch_b LIKE ? OR subject LIKE ? OR subject_b LIKE ? OR exam_date LIKE ?'
+        params = [f'%{query}%'] * 6
+    sql += " ORDER BY CASE WHEN exam_date IS NULL OR exam_date='' THEN 1 ELSE 0 END, exam_date ASC, exam_time ASC, id DESC"
+    exams = db().execute(sql, params).fetchall()
+    return render_template('admin_schedule.html', exams=exams, query=query)
+
+@app.route('/admin/schedule/export')
+def export_schedule_csv():
+    if not admin_required(): return redirect(url_for('adminlogin'))
+    exams = db().execute("SELECT * FROM exams ORDER BY CASE WHEN exam_date IS NULL OR exam_date='' THEN 1 ELSE 0 END, exam_date ASC, exam_time ASC, id DESC").fetchall()
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(['Date', 'Time', 'Exam Type', 'Class / Branch', 'Semester', 'Subject', 'Classrooms', 'Mode'])
+    for e in exams:
+        is_two = 'seats_per_bench' in e.keys() and e['seats_per_bench'] == 2
+        branch_str = f"{e['branch']} + {e['branch_b']}" if is_two and e['branch_b'] else e['branch']
+        sem_str = f"{e['semester']} / {e['semester_b']}" if is_two and e['semester_b'] else e['semester']
+        subj_str = f"{e['subject'] or '—'} / {e['subject_b'] or '—'}" if is_two else (e['subject'] or '—')
+        writer.writerow([e['exam_date'] or 'TBA', e['exam_time'] or 'TBA', e['exam_type'], branch_str, sem_str, subj_str, e['classes'], '2 / bench' if is_two else '1 / bench'])
+    return Response(out.getvalue(), mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=exam_schedule.csv'})
 
 @app.route('/admin/allocation/<int:exam_id>/delete', methods=['POST'])
 def delete_exam(exam_id):
@@ -666,6 +707,20 @@ def adminmarks():
     if not admin_required(): return redirect(url_for('adminlogin'))
     return render_template('adminmarks.html', students=db().execute('SELECT * FROM students ORDER BY name').fetchall())
 
+@app.route('/admin/admins')
+def admin_list():
+    if not admin_required(): return redirect(url_for('adminlogin'))
+    c = db()
+    total_admins = c.execute('SELECT COUNT(*) FROM admins').fetchone()[0]
+    query = request.args.get('q', '').strip()
+    sql = 'SELECT id, name, erp, email, phone FROM admins'
+    params = []
+    if query:
+        sql += ' WHERE name LIKE ? OR erp LIKE ? OR email LIKE ?'
+        params = [f'%{query}%'] * 3
+    admins = c.execute(sql + ' ORDER BY name', params).fetchall()
+    return render_template('admins.html', admins=admins, total_admins=total_admins, query=query)
+
 @app.route('/admin/marks/export')
 def export_marks_csv():
     if not admin_required(): return redirect(url_for('adminlogin'))
@@ -907,8 +962,38 @@ def studmarks():
     marks = [format_mark_row(r) for r in raw_marks]
     return render_template('studmarks.html', marks=marks)
 
+@app.route('/student/schedule')
+def student_schedule():
+    if not student_required(): return redirect(url_for('studlogin'))
+    c = db()
+    student = c.execute('SELECT * FROM students WHERE id=?', (session['student_id'],)).fetchone()
+    schedule_items = []
+    if student:
+        student_ids = get_student_exam_ids(student)
+        all_exams = c.execute("SELECT * FROM exams ORDER BY CASE WHEN exam_date IS NULL OR exam_date='' THEN 1 ELSE 0 END, exam_date ASC, exam_time ASC, id DESC").fetchall()
+        for row in all_exams:
+            enrolled_a = [e.strip() for e in row['enrollments'].split(',') if e.strip()]
+            enrolled_b = [e.strip() for e in (row['enrollments_b'] or '').split(',') if e.strip()]
+            seats_per_bench = row['seats_per_bench'] if 'seats_per_bench' in row.keys() and row['seats_per_bench'] == 2 else 1
+            match_a = next((sid for sid in student_ids if sid in enrolled_a), None)
+            match_b = next((sid for sid in student_ids if sid in enrolled_b), None)
+            if match_a:
+                entry = compute_student_exam_entry(row, match_a, 'Left' if seats_per_bench == 2 else 'Single')
+                if entry:
+                    schedule_items.append(entry)
+            elif seats_per_bench == 2 and match_b:
+                entry = compute_student_exam_entry(row, match_b, 'Right')
+                if entry:
+                    schedule_items.append(entry)
+    return render_template('stud_schedule.html', student=student, schedule_items=schedule_items)
+
 @app.route('/logout')
 def logout(): session.clear(); return redirect(url_for('index'))
 
 if __name__ == '__main__':
-    init_db(); app.run(debug=True)
+    init_db()
+    app.run(
+        host=os.environ.get('HOST', '0.0.0.0'),
+        port=int(os.environ.get('PORT', '5000')),
+        debug=os.environ.get('FLASK_DEBUG', 'false').lower() == 'true',
+    )

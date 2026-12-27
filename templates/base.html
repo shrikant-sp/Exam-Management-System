@@ -5,6 +5,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ title or 'Exam Portal' }}</title>
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='sandip-foundation-logo.png') }}">
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='sandip-foundation-logo.png') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 
@@ -30,6 +32,8 @@
                     class="{% if request.endpoint == 'adashboard' %}active{% endif %}">Exam</a>
                 <a href="{{ url_for('allocation') }}"
                     class="{% if request.endpoint in ['allocation', 'view_exam', 'edit_exam'] %}active{% endif %}">Allocation</a>
+                <a href="{{ url_for('admin_schedule') }}"
+                    class="{% if request.endpoint == 'admin_schedule' %}active{% endif %}">Schedule</a>
                 <a href="{{ url_for('classroom') }}"
                     class="{% if request.endpoint == 'classroom' %}active{% endif %}">Classroom</a>
                 <a href="{{ url_for('studentinfo') }}"
@@ -37,11 +41,15 @@
                     Info</a>
                 <a href="{{ url_for('adminmarks') }}"
                     class="{% if request.endpoint in ['adminmarks', 'addmarks', 'view_student_marks', 'editmarks'] %}active{% endif %}">Marks</a>
+                <a href="{{ url_for('admin_list') }}"
+                    class="{% if request.endpoint == 'admin_list' %}active{% endif %}">Admins</a>
                 {% elif session.student_id %}
                 <a href="{{ url_for('studdashboard') }}"
                     class="{% if request.endpoint == 'studdashboard' %}active{% endif %}">Dashboard</a>
                 <a href="{{ url_for('studexam') }}"
                     class="{% if request.endpoint == 'studexam' %}active{% endif %}">Exam</a>
+                <a href="{{ url_for('student_schedule') }}"
+                    class="{% if request.endpoint == 'student_schedule' %}active{% endif %}">Schedule</a>
                 <a href="{{ url_for('studmarks') }}"
                     class="{% if request.endpoint == 'studmarks' %}active{% endif %}">Marks</a>
                 {% endif %}

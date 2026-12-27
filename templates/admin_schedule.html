@@ -1,0 +1,78 @@
+{% extends 'base.html' %}
+
+{% block content %}
+
+<div class="section-heading" style="margin-top: 0;">
+    <div>
+        <h1 style="margin-bottom: 4px;">Exam Schedule</h1>
+        <p class="muted" style="margin-bottom: 0;">Chronological timetable of all scheduled exams.</p>
+    </div>
+
+    <form method="get" class="search">
+        <input
+            type="search"
+            name="q"
+            value="{{ query }}"
+            placeholder="Filter by subject, branch, exam, or date"
+        >
+        <button type="submit" class="small">Filter</button>
+    </form>
+</div>
+
+<div class="form-actions" style="margin-top: 16px;">
+    <button type="button" class="small" onclick="window.print()">Print / Save Timetable PDF</button>
+    <a class="button secondary small" href="{{ url_for('export_schedule_csv') }}">Export Schedule CSV</a>
+</div>
+
+<div class="table-wrap">
+<table class="responsive-table">
+    <thead>
+        <tr>
+            <th>Date</th>
+            <th>Time</th>
+            <th>Exam Type</th>
+            <th>Subject</th>
+            <th>Branch / Sem</th>
+            <th>Classrooms</th>
+            <th>Action</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for e in exams %}
+        {% set is_two = (e.seats_per_bench == 2) %}
+        <tr>
+            <td data-label="Date"><b>{{ e.exam_date or 'TBA' }}</b></td>
+            <td data-label="Time">{{ e.exam_time or 'TBA' }}</td>
+            <td data-label="Exam Type">
+                {{ e.exam_type }}
+                {% if is_two %}<span class="tag">2 / bench</span>{% endif %}
+            </td>
+            <td data-label="Subject">
+                {% if is_two %}
+                    {{ e.subject or '—' }} / {{ e.subject_b or '—' }}
+                {% else %}
+                    {{ e.subject or '—' }}
+                {% endif %}
+            </td>
+            <td data-label="Branch / Sem">
+                {% if is_two %}
+                    {{ e.branch }} (Sem {{ e.semester }}) + {{ e.branch_b }} (Sem {{ e.semester_b }})
+                {% else %}
+                    {{ e.branch }} (Sem {{ e.semester }})
+                {% endif %}
+            </td>
+            <td data-label="Classrooms">{{ e.classes }}</td>
+            <td class="actions" data-label="Action">
+                <a href="{{ url_for('view_exam', exam_id=e.id) }}">Seating</a>
+            </td>
+        </tr>
+        {% else %}
+        <tr>
+            <td colspan="7" class="empty-row">No exams scheduled yet.</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+</div>
+
+{% endblock %}
