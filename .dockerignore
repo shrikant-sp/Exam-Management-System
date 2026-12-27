@@ -1,6 +1,0 @@
-.env
-.git
-.gitignore
-__pycache__/
-*.pyc
-exam_portal.db
