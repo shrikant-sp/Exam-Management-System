@@ -5,6 +5,7 @@ import csv, io, json, os, secrets, smtplib, sqlite3
 from datetime import datetime
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
+from email.utils import formataddr, parseaddr
 
 def load_dotenv(path):
     if not os.path.exists(path):
@@ -31,7 +32,11 @@ app.config['MAIL_USE_TLS'] = os.environ.get('MAIL_USE_TLS', 'true').lower() == '
 app.config['MAIL_USE_SSL'] = os.environ.get('MAIL_USE_SSL', 'false').lower() == 'true'
 app.config['MAIL_USERNAME'] = os.environ.get('MAIL_USERNAME')
 app.config['MAIL_PASSWORD'] = (os.environ.get('MAIL_PASSWORD') or '').replace(' ', '')
-app.config['MAIL_DEFAULT_SENDER'] = os.environ.get('MAIL_FROM') or app.config['MAIL_USERNAME']
+_raw_mail_from = (os.environ.get('MAIL_FROM') or app.config['MAIL_USERNAME'] or '').strip()
+_parsed_name, _parsed_email = parseaddr(_raw_mail_from)
+app.config['MAIL_SENDER_NAME'] = (os.environ.get('MAIL_SENDER_NAME') or _parsed_name or 'Sandip Exam Portal').strip()
+app.config['MAIL_SENDER_EMAIL'] = _parsed_email or (app.config['MAIL_USERNAME'] or '').strip()
+app.config['MAIL_DEFAULT_SENDER'] = (app.config['MAIL_SENDER_NAME'], app.config['MAIL_SENDER_EMAIL']) if app.config['MAIL_SENDER_EMAIL'] else None
 app.jinja_env.filters['fromjson'] = json.loads
 mail = Mail(app)
 otp_serializer = URLSafeTimedSerializer(app.config['SECRET_KEY'], salt='exam-portal-login-otp')
@@ -198,7 +203,7 @@ def build_otp_email_html(otp):
     <tr>
       <td style="background:linear-gradient(135deg,#172a4b,#2d4c82);padding:26px 28px;text-align:center;">
         <div style="font-size:12px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#cbd5e1;margin-bottom:6px;">Security Verification</div>
-        <div style="font-size:22px;font-weight:700;color:#ffffff;">Exam Management Portal</div>
+        <div style="font-size:22px;font-weight:700;color:#ffffff;">Sandip Exam Portal</div>
       </td>
     </tr>
     <tr>
@@ -218,7 +223,7 @@ def build_otp_email_html(otp):
     </tr>
     <tr>
       <td style="padding:14px 28px;background:#f8fafe;border-top:1px solid #e2e8f0;text-align:center;font-size:12px;color:#8a97ad;">
-        Exam Management Portal &middot; Automated Verification Email
+        Sandip Exam Portal &middot; Automated Verification Email
       </td>
     </tr>
   </table>
@@ -229,24 +234,26 @@ def send_otp_email(recipient, otp):
     """Send a styled HTML login OTP through Flask-Mail, with SMTP_SSL port 465 fallback."""
     if not all((app.config['MAIL_USERNAME'], app.config['MAIL_PASSWORD'], app.config['MAIL_DEFAULT_SENDER'])):
         return False, 'Email is not configured. Set MAIL_SERVER, MAIL_USERNAME, MAIL_PASSWORD, and MAIL_FROM.'
-    subject = 'Your Exam Portal login code'
-    plain_body = f'Your Exam Portal verification code is: {otp}\n\nThis code expires in 90 seconds. Do not share it with anyone.'
+    subject = 'Your Sandip Exam Portal login code'
+    plain_body = f'Your Sandip Exam Portal verification code is: {otp}\n\nThis code expires in 90 seconds. Do not share it with anyone.'
     html_body = build_otp_email_html(otp)
+    sender_email = app.config['MAIL_SENDER_EMAIL']
+    sender_header = formataddr((app.config['MAIL_SENDER_NAME'], sender_email))
     try:
-        message = Message(subject, recipients=[recipient], body=plain_body, html=html_body)
+        message = Message(subject, sender=(app.config['MAIL_SENDER_NAME'], sender_email), recipients=[recipient], body=plain_body, html=html_body)
         mail.send(message)
         return True, None
     except Exception as primary_error:
         try:
             mime_msg = MIMEMultipart('alternative')
             mime_msg['Subject'] = subject
-            mime_msg['From'] = app.config['MAIL_DEFAULT_SENDER']
+            mime_msg['From'] = sender_header
             mime_msg['To'] = recipient
             mime_msg.attach(MIMEText(plain_body, 'plain', 'utf-8'))
             mime_msg.attach(MIMEText(html_body, 'html', 'utf-8'))
             with smtplib.SMTP_SSL(app.config['MAIL_SERVER'], 465, timeout=15) as server:
                 server.login(app.config['MAIL_USERNAME'], app.config['MAIL_PASSWORD'])
-                server.sendmail(app.config['MAIL_DEFAULT_SENDER'], [recipient], mime_msg.as_string())
+                server.sendmail(sender_email, [recipient], mime_msg.as_string())
             return True, None
         except Exception as ssl_error:
             return False, f'Unable to send the OTP email: {primary_error} (SSL 465 fallback: {ssl_error})'
